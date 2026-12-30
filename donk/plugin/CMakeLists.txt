@@ -1,11 +1,13 @@
 cmake_minimum_required(VERSION 3.22)
-project(Donk VERSION 0.1.0 LANGUAGES C CXX)
+project(Donk VERSION 0.2.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # The runtime is linked in, so nobody needs a Visual C++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 set(DONK_ENGINE "" CACHE FILEPATH "The built Blood engine: donk-engine.dll or donk-engine.so")
+
+set(DONK_PAGE "${CMAKE_CURRENT_SOURCE_DIR}/../ui/dist/donk.html" CACHE FILEPATH "The window, built by donk/ui/build.py")
 
 include(FetchContent)
 FetchContent_Declare(juce GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.15 GIT_SHALLOW ON)
@@ -18,12 +20,15 @@ juce_add_plugin(Donk
     PLUGIN_MANUFACTURER_CODE Brkt
     PLUGIN_CODE Donk
     FORMATS VST3
+    NEEDS_WEBVIEW2 TRUE
+    NEEDS_WEB_BROWSER TRUE
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     VST3_CATEGORIES Instrument Drum Synth)
 target_sources(Donk PRIVATE src/Processor.cpp src/Editor.cpp)
-target_compile_definitions(Donk PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(Donk PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+target_compile_definitions(Donk PUBLIC JUCE_WEB_BROWSER=1 JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_VST3_EMULATE_MIDI_CC_WITH_PARAMETERS=0)
+juce_add_binary_data(DonkData SOURCES "${DONK_PAGE}" "${CMAKE_CURRENT_SOURCE_DIR}/../ui/src/defaults.json")
+target_link_libraries(Donk PRIVATE DonkData juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 
 # Loads the finished VST3 the way a host does, plays it and checks the sound.
 juce_add_console_app(donk_check PRODUCT_NAME "donk_check")

@@ -2,29 +2,29 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Engine.h"
 
-/// Which hit this is. The eight knobs live in host parameters beside it.
+constexpr int engines = 7, dials = 8, levelDial = 8, firstKey = 60;   // C3, as Live counts
+using Knobs = std::array<float, dials>;
+
+/// What a hit is, before the knobs. `muts` holds a seed and an amount for each mutation, oldest first.
 struct Sound
 {
-    uint32_t kind = 3, style = 5, seed = 117, mutSeed = 0;
-    float mutAmt = 0.0f;
-    bool operator== (const Sound& o) const { return kind == o.kind && style == o.style && seed == o.seed && mutSeed == o.mutSeed && mutAmt == o.mutAmt; }
+    static constexpr int maxMuts = 256;
+    uint32_t kind = 0, style = 0, seed = 1;
+    float note = 53.0f;
+    std::array<float, maxMuts> muts {};
+    size_t mutCount = 0;
 };
-using Knobs = std::array<float, 8>;
 
 namespace names
 {
-    inline const juce::StringArray knobs { "Tune", "Drop", "Speed", "Clang", "Bite", "Ring", "Dirt", "Decay" };
-    inline const juce::StringArray types { "Kick", "Snare", "Hat", "Metal", "Perc", "Tom", "Donk" };
-    /// Engine numbers for `types`.
-    inline constexpr uint32_t kindOf[7] { 6, 3, 5, 4, 2, 1, 0 };
-    inline constexpr float noteOf[7] { 41, 41, 53, 53, 53, 53, 29 };
-    inline constexpr uint32_t freeRoll = 9;
-
-    /// One entry in the style menu. `sub` picks a hat style or a kind of tonal snare: -1 any, -2 the three James kept.
-    struct Style { const char* name; uint32_t style; int sub; };
-    const std::vector<Style>& styles (uint32_t kind);
+    /// Low to high, which is also the order of the keys in Multi.
+    inline const juce::StringArray engine { "Kick", "Tom", "Donk", "Snare", "Perc", "Metal", "Hat" };
+    inline const juce::StringArray dial { "Tune", "Drop", "Speed", "Clang", "Bite", "Ring", "Dirt", "Decay", "Level" };
+    inline juce::String id (int slot, int i) { return engine[slot].toLowerCase() + "_" + dial[i].toLowerCase(); }
 }
 
+/// Plays the sound and keeps the project. The page in the editor owns everything else: rolling, mutating,
+/// history and presets. It hands over its whole state as JSON, which is saved as it is.
 class DonkProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
@@ -34,10 +34,8 @@ public:
     void prepareToPlay (double, int) override;
     void releaseResources() override {}
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
-    bool isBusesLayoutSupported (const BusesLayout& l) const override
-    {
-        return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo() || l.getMainOutputChannelSet() == juce::AudioChannelSet::mono();
-    }
+    void reset() override { hush = true; }
+    bool isBusesLayoutSupported (const BusesLayout&) const override;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "Donk"; }
@@ -53,60 +51,61 @@ public:
     void setStateInformation (const void*, int) override;
 
     // Everything below runs on the message thread.
-    void roll();
-    void mutate();
-    void undo();
-    void asRolled();
-    void chooseType (int typeIndex);
-    void chooseStyle (int menuIndex);
-    void audition() { auditions.fetch_add (1); }
-    void remember();
+    juce::String page() const { return json; }
+    /// Remembers the page. With a slot, that engine's current hit becomes the one that plays.
+    void setPage (const juce::String& newJson, int slot = -1);
+    void setDial (int slot, int i, float value);
+    void gesture (int slot, int i, bool begin);
+    float dial (int slot, int i) const;
+    void setMulti (bool);
+    void setSelected (int);
+    bool multi() const { return multiValue->load() > 0.5f; }
+    int selected() const { return juce::jlimit (0, engines - 1, juce::roundToInt (selectedValue->load())); }
+    void audition (int slot, float velocity);
+    /// Writes the hit as it sounds now, peaking at -1 dB, at the project's sample rate.
+    bool write (int slot, const juce::File&) const;
 
-    Sound sound() const { const juce::SpinLock::ScopedLockType l (lock); return current; }
-    Knobs knobs() const;
-    Knobs natural (const Sound&) const;
-    /// What to print beside each knob, and where the lowest resonance is.
-    std::array<float, 17> readout() const;
-    int typeIndex() const;
-    int menuIndex() const { return menu; }
-    juce::String title() const;
-    float noteFor (uint32_t kind) const;
-    /// The hit as it sounds now, peaking at -1 dB, at 44.1 kHz.
-    std::vector<float> bounce() const;
+    static juce::File folder();
+    static juce::File presetFile() { return folder().getChildFile ("Presets.json"); }
 
     EngineLib lib;
     juce::AudioProcessorValueTreeState params;
-    std::array<std::atomic<bool>, 8> locks {};
-    std::vector<float> wave;     ///< the last bounce, for drawing
-    std::atomic<int> waveVersion { 0 };
+    /// Hits played since the page last looked, one bit per engine, and how hard the last one was.
+    std::atomic<uint32_t> struck { 0 };
+    std::array<std::atomic<float>, engines> struckVelocity {};
+    /// Goes up whenever a saved project is loaded, so an open window can catch up.
+    std::atomic<int> loads { 0 };
 
 private:
+    struct Slot { Sound sound; float gain = 1.0f; };
+    struct Live { Slot slot; Knobs knobs {}; float level = 0.0f; };
+
+    static BusesProperties buses();
     void timerCallback() override;
-    void refresh();
-    void set (const Sound&, const Knobs&);
-    void hold (const Sound&, const Knobs& from, const Knobs& to);
-    uint32_t seedFor (uint32_t kind, const names::Style&);
-    void strike (float velocity, int midiNote);
+    Knobs knobs (int slot) const;
+    float gainFor (const Sound&, const Knobs&) const;
+    void refresh (int slot);
+    void strike (int slot, float velocity, int shift);
+    static bool read (const juce::var& page, int slot, Sound&, Knobs* = nullptr, float* level = nullptr);
+    void set (juce::RangedAudioParameter*, float normalised);
 
-    std::array<std::atomic<float>*, 8> values {};
-    std::atomic<float>* volume {};
-    std::atomic<float>* amount {};
+    std::array<std::array<std::atomic<float>*, dials + 1>, engines> values {};
+    std::atomic<float>* multiValue {};
+    std::atomic<float>* selectedValue {};
 
+    juce::String json;
     mutable juce::SpinLock lock;
-    Sound current, playing;
-    int menu = 1;
+    std::array<Slot, engines> slots;
+    std::array<Live, engines> live;                 // the audio thread's own copies
+    std::atomic<int> changing { 0 };
+    std::array<Knobs, engines> levelled {};         // the knobs each gain was worked out for
 
-    std::atomic<uint64_t> engine { 0 };
-    std::atomic<bool> lost { false };
-    std::atomic<int> auditions { 0 };
-    int auditioned = 0;
-    std::atomic<float> level { 1.0f };
+    std::atomic<uint64_t> kit { 0 };
+    std::atomic<bool> lost { false }, hush { false };
+    std::array<std::atomic<int>, engines> auditions {};
+    std::array<std::atomic<float>, engines> auditionVelocity {};
+    std::array<int, engines> auditioned {};
+    std::vector<float> scratch;
     float rate = 44100.0f;
-
-    Sound shownSound;
-    Knobs shownKnobs {};
-    struct Past { Sound sound; Knobs knobs; int menu; };
-    std::vector<Past> past;
-    juce::Random random;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DonkProcessor)
 };

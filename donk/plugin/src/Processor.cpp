@@ -1,145 +1,204 @@
 #include "Processor.h"
-
-const std::vector<names::Style>& names::styles (uint32_t kind)
-{
-    static const std::vector<Style> all[7] {
-        { { "Any", 9, -1 }, { "Bounce", 0, -1 }, { "Hollow", 1, -1 }, { "Rubber", 2, -1 }, { "Metallic", 3, -1 }, { "Dirty", 4, -1 } },
-        { { "Any", 9, -1 }, { "Simmons", 0, -1 }, { "Deep", 1, -1 }, { "Ring-mod", 2, -1 }, { "Noisy", 3, -1 }, { "Tuned pair", 4, -1 } },
-        { { "Any", 9, -1 }, { "Block", 0, -1 }, { "Ping", 1, -1 }, { "Zap", 2, -1 }, { "Ring-mod", 3, -1 }, { "Crushed", 4, -1 }, { "Pluck", 5, -1 } },
-        { { "Any", 9, -1 }, { "Tonal: top three", 5, -2 }, { "Tonal: pitched-up", 5, 0 }, { "Tonal: rim", 5, 1 }, { "Tonal: resonator", 5, 3 },
-          { "Tonal: knock", 5, 4 }, { "Tonal: two-tone", 5, 5 }, { "Tonal: EQ clap", 5, 2 }, { "Rim", 1, -1 }, { "Clap", 2, -1 }, { "Noisy", 3, -1 }, { "Two-tone", 4, -1 } },
-        { { "Any", 9, -1 }, { "Trash crash", 0, -1 }, { "Gong", 1, -1 }, { "Ride", 2, -1 }, { "Cowbell", 3, -1 }, { "Shimmer", 4, -1 } },
-        { { "Any", 9, -1 }, { "Crisp", 9, 0 }, { "Resonant", 9, 1 }, { "Tonal", 9, 2 }, { "Aliased", 9, 3 }, { "Phased", 9, 4 }, { "Glitch", 9, 5 } },
-        { { "Any", 9, -1 }, { "Sub", 0, -1 }, { "Punch", 1, -1 }, { "Electro", 2, -1 }, { "Hard", 3, -1 }, { "Broken", 4, -1 } } };
-    return all[juce::jmin (kind, 6u)];
-}
+#include "BinaryData.h"
 
 static juce::AudioProcessorValueTreeState::ParameterLayout layout()
 {
-    juce::AudioProcessorValueTreeState::ParameterLayout l;
-    for (auto& n : names::knobs)
-        l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { n.toLowerCase(), 1 }, n, 0.0f, 1.0f, 0.5f));
-    l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "volume", 1 }, "Volume", juce::NormalisableRange<float> (-36.0f, 6.0f, 0.1f), -6.0f, juce::AudioParameterFloatAttributes().withLabel ("dB")));
-    l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "amount", 1 }, "Mutate amount", juce::NormalisableRange<float> (0.05f, 1.0f, 0.01f), 0.6f, juce::AudioParameterFloatAttributes().withAutomatable (false)));
+    using namespace juce;
+    AudioProcessorValueTreeState::ParameterLayout l;
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", StringArray { "Single", "Multi" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { "engine", 1 }, "Engine", names::engine, 3));
+    for (int s = 0; s < engines; ++s)
+    {
+        auto group = std::make_unique<AudioProcessorParameterGroup> (names::engine[s].toLowerCase(), names::engine[s], " ");
+        for (int i = 0; i < dials; ++i)
+            group->addChild (std::make_unique<AudioParameterFloat> (ParameterID { names::id (s, i), 1 }, names::engine[s] + " " + names::dial[i], 0.0f, 1.0f, 0.5f));
+        group->addChild (std::make_unique<AudioParameterFloat> (ParameterID { names::id (s, levelDial), 1 }, names::engine[s] + " Level", NormalisableRange<float> (-36.0f, 6.0f, 0.1f), -8.0f, AudioParameterFloatAttributes().withLabel ("dB")));
+        l.add (std::move (group));
+    }
     return l;
 }
 
-DonkProcessor::DonkProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Out", juce::AudioChannelSet::stereo(), true)),
-      params (*this, nullptr, "donk", layout())
+juce::AudioProcessor::BusesProperties DonkProcessor::buses()
 {
-    for (size_t i = 0; i < 8; ++i) values[i] = params.getRawParameterValue (names::knobs[(int) i].toLowerCase());
-    volume = params.getRawParameterValue ("volume");
-    amount = params.getRawParameterValue ("amount");
-    locks[0] = true;   // rolling never knocks you out of key
-    if (lib.ok())
+    // The main output always carries everything. The others are copies, for mixing engines on tracks of their own.
+    auto b = BusesProperties().withOutput ("Donk", juce::AudioChannelSet::stereo(), true);
+    for (auto& n : names::engine) b = b.withOutput (n + " only", juce::AudioChannelSet::stereo(), false);
+    return b;
+}
+
+DonkProcessor::DonkProcessor() : AudioProcessor (buses()), params (*this, nullptr, "donk", layout())
+{
+    for (int s = 0; s < engines; ++s)
+        for (int i = 0; i <= dials; ++i)
+            values[(size_t) s][(size_t) i] = params.getRawParameterValue (names::id (s, i));
+    multiValue = params.getRawParameterValue ("mode");
+    selectedValue = params.getRawParameterValue ("engine");
+
+    // The page and the plugin start from the same file, so a new Donk plays before its window has ever opened.
+    json = juce::String::fromUTF8 (BinaryData::defaults_json, BinaryData::defaults_jsonSize);
+    const auto page = juce::JSON::parse (json);
+    for (int s = 0; s < engines; ++s)
     {
-        set (current, natural (current));
-        refresh();
+        Knobs k; k.fill (0.5f); float level = -8.0f;
+        read (page, s, slots[(size_t) s].sound, &k, &level);
+        for (int i = 0; i < dials; ++i) set (params.getParameter (names::id (s, i)), k[(size_t) i]);
+        auto* p = params.getParameter (names::id (s, levelDial)); set (p, p->convertTo0to1 (level));
+        refresh (s);
     }
-    startTimerHz (20);
+    startTimerHz (25);
 }
 
 DonkProcessor::~DonkProcessor()
 {
     stopTimer();
-    if (auto e = engine.exchange (0); e != 0) lib.close (e);
+    if (auto k = kit.exchange (0); k != 0) lib.close (k);
 }
 
-void DonkProcessor::prepareToPlay (double sampleRate, int)
+bool DonkProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
+    const auto fine = [] (const juce::AudioChannelSet& c) { return c == juce::AudioChannelSet::stereo() || c == juce::AudioChannelSet::mono(); };
+    if (! l.inputBuses.isEmpty() || l.outputBuses.isEmpty() || ! fine (l.getMainOutputChannelSet())) return false;
+    for (int i = 1; i < l.outputBuses.size(); ++i)
+        if (! l.outputBuses[i].isDisabled() && ! fine (l.outputBuses[i])) return false;
+    return true;
+}
+
+void DonkProcessor::prepareToPlay (double sampleRate, int block)
+{
+    scratch.assign ((size_t) juce::jmax (block, 64), 0.0f);
+    for (int s = 0; s < engines; ++s) live[(size_t) s].level = juce::Decibels::decibelsToGain (dial (s, levelDial));
     if (! lib.ok()) return;
+    if (kit.load() != 0 && juce::exactlyEqual (rate, (float) sampleRate)) return;
     rate = (float) sampleRate;
-    if (auto e = engine.exchange (0); e != 0) lib.close (e);
-    engine = lib.open (rate);
-    refresh();
-}
-
-Knobs DonkProcessor::knobs() const
-{
-    Knobs k;
-    for (size_t i = 0; i < 8; ++i) k[i] = values[i]->load();
-    return k;
-}
-
-float DonkProcessor::noteFor (uint32_t kind) const { return names::noteOf[juce::jmin (kind, 6u)]; }
-
-Knobs DonkProcessor::natural (const Sound& s) const
-{
-    Knobs k; k.fill (0.5f);
-    std::array<float, 17> out {};
-    if (lib.ok() && lib.knobs (s.kind, s.style, s.seed, noteFor (s.kind), s.mutSeed, s.mutAmt, nullptr, 0, nullptr, 0, out.data(), out.size()) != 0)
-        std::copy_n (out.begin(), 8, k.begin());
-    return k;
-}
-
-std::array<float, 17> DonkProcessor::readout() const
-{
-    std::array<float, 17> out {};
-    const auto s = sound(); const auto k = knobs();
-    if (lib.ok()) lib.knobs (s.kind, s.style, s.seed, noteFor (s.kind), s.mutSeed, s.mutAmt, k.data(), k.size(), nullptr, 0, out.data(), out.size());
-    return out;
+    if (auto k = kit.exchange (0); k != 0) lib.close (k);
+    kit = lib.open (rate);
+    for (int s = 0; s < engines; ++s) refresh (s);
 }
 
 //==============================================================================
-void DonkProcessor::strike (float velocity, int midiNote)
+Knobs DonkProcessor::knobs (int slot) const
 {
-    // If the message thread is swapping the sound this instant, play the one before.
-    { const juce::SpinLock::ScopedTryLockType l (lock); if (l.isLocked()) playing = current; }
-    const auto k = knobs();
-    const auto note = noteFor (playing.kind) + (float) (midiNote - 60);
-    if (lib.strike (engine.load(), playing.kind, playing.style, playing.seed, note, playing.mutSeed, playing.mutAmt, k.data(), k.size(), velocity) == 0)
+    Knobs k;
+    for (size_t i = 0; i < dials; ++i) k[i] = values[(size_t) slot][i]->load();
+    return k;
+}
+
+float DonkProcessor::dial (int slot, int i) const { return values[(size_t) slot][(size_t) i]->load(); }
+
+void DonkProcessor::strike (int slot, float velocity, int shift)
+{
+    auto& l = live[(size_t) slot];
+    // While the page is swapping this sound for another, play the one before.
+    if (changing.load() == 0)
+    {
+        const juce::SpinLock::ScopedTryLockType held (lock);
+        if (held.isLocked()) { l.slot = slots[(size_t) slot]; l.knobs = knobs (slot); }
+    }
+    const auto& s = l.slot.sound;
+    if (lib.strike (kit.load(), (uint32_t) slot, s.kind, s.style, s.seed, s.note + (float) shift, s.muts.data(), s.mutCount, l.knobs.data(), dials, velocity, l.slot.gain) == 0)
         lost = true;
+    struckVelocity[(size_t) slot] = velocity;
+    struck.fetch_or (1u << slot);
 }
 
 void DonkProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
-    const auto e = engine.load();
-    if (e == 0 || buffer.getNumChannels() == 0) return;
+    const auto k = kit.load();
+    const int total = buffer.getNumSamples();
+    if (k == 0 || total == 0 || scratch.empty()) return;
+    if (hush.exchange (false)) lib.quiet (k);
 
-    if (const auto a = auditions.load(); a != auditioned) { auditioned = a; strike (1.0f, 60); }
+    for (int s = 0; s < engines; ++s)
+        if (const auto a = auditions[(size_t) s].load(); a != auditioned[(size_t) s]) { auditioned[(size_t) s] = a; strike (s, auditionVelocity[(size_t) s].load(), 0); }
 
-    auto* out = buffer.getWritePointer (0);
-    const auto gain = level.load() * juce::Decibels::decibelsToGain (volume->load());
+    auto main = getBusBuffer (buffer, false, 0);
+    const int solo = selected();
+    const bool many = multi();
+
+    const auto renderFrom = [&] (int from, int until)
+    {
+        while (from < until)
+        {
+            const int n = juce::jmin (until - from, (int) scratch.size());
+            for (int s = 0; s < engines; ++s)
+            {
+                auto& l = live[(size_t) s];
+                const auto target = juce::Decibels::decibelsToGain (dial (s, levelDial));
+                // Levels glide over about 10 ms, whatever the block size.
+                const auto next = l.level + (target - l.level) * juce::jmin (1.0f, (float) n / (rate * 0.01f));
+                std::fill_n (scratch.begin(), n, 0.0f);
+                const bool ringing = lib.render (k, (uint32_t) s, l.level, next, scratch.data(), (size_t) n) != 0;
+                l.level = next;
+                if (! ringing) continue;
+                for (int c = 0; c < main.getNumChannels(); ++c) main.addFrom (c, from, scratch.data(), n);
+                if (s + 1 < getBusCount (false) && getBus (false, s + 1)->isEnabled())
+                {
+                    auto own = getBusBuffer (buffer, false, s + 1);
+                    for (int c = 0; c < own.getNumChannels(); ++c) own.copyFrom (c, from, scratch.data(), n);
+                }
+            }
+            from += n;
+        }
+    };
+
     int done = 0;
-    const auto renderTo = [&] (int until) { if (until > done) { lib.render (e, gain, out + done, (size_t) (until - done)); done = until; } };
-
     for (const auto m : midi)
     {
         const auto msg = m.getMessage();
+        const int at = juce::jlimit (done, total, m.samplePosition);
+        if (msg.isAllSoundOff()) { renderFrom (done, at); done = at; lib.quiet (k); continue; }
         if (! msg.isNoteOn()) continue;
-        renderTo (juce::jlimit (0, buffer.getNumSamples(), m.samplePosition));
-        strike (msg.getFloatVelocity(), msg.getNoteNumber());
+        const int key = msg.getNoteNumber() - firstKey;
+        if (many && ! juce::isPositiveAndBelow (key, engines)) continue;
+        renderFrom (done, at); done = at;
+        if (many) strike (key, msg.getFloatVelocity(), 0);
+        else      strike (solo, msg.getFloatVelocity(), key);
     }
-    renderTo (buffer.getNumSamples());
-    for (int c = 1; c < buffer.getNumChannels(); ++c) buffer.copyFrom (c, 0, buffer, 0, 0, buffer.getNumSamples());
+    renderFrom (done, total);
 }
 
 //==============================================================================
-std::vector<float> DonkProcessor::bounce() const
+/// Reads one engine's current hit out of the page's JSON.
+bool DonkProcessor::read (const juce::var& page, int slot, Sound& out, Knobs* k, float* level)
 {
-    std::vector<float> b (44100 * 9);
-    const auto s = sound(); const auto k = knobs();
-    const auto n = lib.ok() ? lib.hit (s.kind, s.style, s.seed, noteFor (s.kind), s.mutSeed, s.mutAmt, k.data(), k.size(), 44100.0f, 1.0f, b.data(), b.size()) : 0u;
-    b.resize (n);
-    return b;
+    const auto x = page["eng"][slot];
+    const auto h = x["hist"][(int) x["cur"]];
+    if (! h.isObject() || ! h["k"].isArray() || h["k"].size() != dials) return false;
+    Sound s;
+    s.kind = (uint32_t) juce::jlimit (0, 6, (int) h["kind"]);
+    s.style = (uint32_t) juce::jlimit (0, 9, (int) h["style"]);
+    s.seed = (uint32_t) juce::jmax (0, (int) h["seed"]);
+    s.note = juce::jlimit (0.0f, 127.0f, (float) h["note"]);
+    if (const auto* m = h["muts"].getArray())
+        for (auto& v : *m) if (s.mutCount < Sound::maxMuts) s.muts[s.mutCount++] = (float) v;
+    out = s;
+    if (k) for (int i = 0; i < dials; ++i) (*k)[(size_t) i] = juce::jlimit (0.0f, 1.0f, (float) h["k"][i]);
+    if (level && ! x["level"].isVoid()) *level = (float) x["level"];
+    return true;
 }
 
-/// Works out how loud this hit is, so every roll plays at the same level.
-void DonkProcessor::refresh()
+/// Works out how loud a hit is, so every roll plays at the same level. A drum peaks early, so its start is enough.
+float DonkProcessor::gainFor (const Sound& s, const Knobs& k) const
 {
-    if (! lib.ok()) return;
-    shownSound = sound(); shownKnobs = knobs();
-    auto b = bounce();
+    if (! lib.ok()) return 1.0f;
+    std::vector<float> b ((size_t) (rate * 0.3f));
+    const auto n = lib.hit (s.kind, s.style, s.seed, s.note, s.muts.data(), s.mutCount, k.data(), k.size(), rate, 1.0f, b.data(), b.size());
     float top = 0.0f;
-    for (auto x : b) top = juce::jmax (top, std::abs (x));
-    const auto g = top > 0.0001f ? 0.891f / top : 1.0f;
-    level = g;
-    for (auto& x : b) x *= g;
-    wave = std::move (b);
-    ++waveVersion;
+    for (size_t i = 0; i < juce::jmin ((size_t) n, b.size()); ++i) top = juce::jmax (top, std::abs (b[i]));
+    return top > 0.0001f ? 0.891f / top : 1.0f;
+}
+
+void DonkProcessor::refresh (int slot)
+{
+    Sound s;
+    { const juce::SpinLock::ScopedLockType l (lock); s = slots[(size_t) slot].sound; }
+    const auto k = knobs (slot);
+    const auto g = gainFor (s, k);
+    levelled[(size_t) slot] = k;
+    const juce::SpinLock::ScopedLockType l (lock);
+    slots[(size_t) slot].gain = g;
 }
 
 void DonkProcessor::timerCallback()
@@ -147,125 +206,93 @@ void DonkProcessor::timerCallback()
     if (lost.exchange (false) && lib.ok())
     {
         // A trap inside the engine keeps its state; start a fresh one.
-        if (auto e = engine.exchange (0); e != 0) lib.close (e);
-        engine = lib.open (rate);
+        const auto fresh = lib.open (rate);
+        if (auto k = kit.exchange (fresh); k != 0) lib.close (k);
     }
-    if (! (sound() == shownSound) || knobs() != shownKnobs) refresh();
+    // Automation moves knobs without telling the page. One engine at a time keeps the host smooth.
+    for (int s = 0; s < engines; ++s)
+        if (knobs (s) != levelled[(size_t) s]) { refresh (s); break; }
 }
 
-void DonkProcessor::set (const Sound& s, const Knobs& k)
+void DonkProcessor::set (juce::RangedAudioParameter* p, float v)
 {
-    { const juce::SpinLock::ScopedLockType l (lock); current = s; }
-    for (int i = 0; i < 8; ++i)
-        if (auto* p = params.getParameter (names::knobs[i].toLowerCase()))
-            if (std::abs (p->getValue() - k[(size_t) i]) > 1.0e-6f)
-                { p->beginChangeGesture(); p->setValueNotifyingHost (k[(size_t) i]); p->endChangeGesture(); }
+    if (p == nullptr || std::abs (p->getValue() - v) < 1.0e-6f) return;
+    p->beginChangeGesture(); p->setValueNotifyingHost (v); p->endChangeGesture();
 }
 
-void DonkProcessor::remember()
+void DonkProcessor::setPage (const juce::String& newJson, int slot)
 {
-    past.push_back ({ sound(), knobs(), menu });
-    if (past.size() > 60) past.erase (past.begin());
-}
-
-void DonkProcessor::undo()
-{
-    if (past.empty()) return;
-    const auto p = past.back(); past.pop_back();
-    menu = p.menu;
-    set (p.sound, p.knobs);
-    audition();
-}
-
-/// A locked knob keeps its place whichever button made the new sound.
-void DonkProcessor::hold (const Sound& s, const Knobs& from, const Knobs& to)
-{
-    Knobs k;
-    for (size_t i = 0; i < 8; ++i) k[i] = locks[i] ? from[i] : juce::jlimit (0.0f, 1.0f, to[i]);
-    set (s, k);
-    audition();
-}
-
-uint32_t DonkProcessor::seedFor (uint32_t kind, const names::Style& st)
-{
-    for (int i = 0; i < 400; ++i)
+    json = newJson;
+    if (juce::isPositiveAndBelow (slot, engines))
     {
-        const auto seed = (uint32_t) (1 + random.nextInt (99999));
-        if (st.sub == -1) return seed;
-        const auto got = (int) (kind == 5 ? lib.hatStyle (seed) : lib.tonalKind (seed));
-        if (got == st.sub || (st.sub == -2 && (got == 0 || got == 1 || got == 3))) return seed;
+        Sound s; Knobs k;
+        if (read (juce::JSON::parse (json), slot, s, &k))
+        {
+            const auto g = gainFor (s, k);
+            ++changing;
+            { const juce::SpinLock::ScopedLockType l (lock); slots[(size_t) slot] = { s, g }; }
+            for (int i = 0; i < dials; ++i) set (params.getParameter (names::id (slot, i)), k[(size_t) i]);
+            levelled[(size_t) slot] = knobs (slot);
+            --changing;
+        }
     }
-    return 1;
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
 }
 
-void DonkProcessor::roll()
+void DonkProcessor::setDial (int slot, int i, float v)
 {
-    if (! lib.ok()) return;
-    remember();
-    auto s = sound();
-    const auto& all = names::styles (s.kind);
-    const auto& st = all[(size_t) juce::jlimit (0, (int) all.size() - 1, menu)];
-    s.style = (s.kind == 6 && st.style == names::freeRoll) ? (uint32_t) random.nextInt (5) : st.style;
-    s.seed = seedFor (s.kind, st);
-    s.mutSeed = 0; s.mutAmt = 0.0f;
-    hold (s, knobs(), natural (s));
+    if (auto* p = params.getParameter (names::id (slot, i))) p->setValueNotifyingHost (i == levelDial ? p->convertTo0to1 (v) : juce::jlimit (0.0f, 1.0f, v));
 }
 
-void DonkProcessor::mutate()
+void DonkProcessor::gesture (int slot, int i, bool begin)
 {
-    if (! lib.ok()) return;
-    remember();
-    const auto from = knobs();
-    auto s = sound();
-    const auto was = natural (s);
-    s.mutSeed = (uint32_t) (1 + random.nextInt (99999)); s.mutAmt = amount->load();
-    // Hand-set knobs stay the centre that mutations move around.
-    auto to = natural (s);
-    for (size_t i = 0; i < 8; ++i) to[i] += from[i] - was[i];
-    hold (s, from, to);
+    if (auto* p = params.getParameter (names::id (slot, i))) { if (begin) p->beginChangeGesture(); else p->endChangeGesture(); }
 }
 
-void DonkProcessor::asRolled() { remember(); const auto s = sound(); hold (s, knobs(), natural (s)); }
+void DonkProcessor::setMulti (bool on)   { set (params.getParameter ("mode"), on ? 1.0f : 0.0f); }
+void DonkProcessor::setSelected (int s)  { auto* p = params.getParameter ("engine"); set (p, p->convertTo0to1 ((float) s)); }
 
-int DonkProcessor::typeIndex() const
+void DonkProcessor::audition (int slot, float velocity)
 {
-    const auto k = sound().kind;
-    for (int i = 0; i < 7; ++i) if (names::kindOf[i] == k) return i;
-    return 0;
+    if (! juce::isPositiveAndBelow (slot, engines)) return;
+    if (knobs (slot) != levelled[(size_t) slot]) refresh (slot);
+    auditionVelocity[(size_t) slot] = juce::jlimit (0.05f, 1.0f, velocity);
+    ++auditions[(size_t) slot];
 }
 
-void DonkProcessor::chooseType (int i)
+//==============================================================================
+juce::File DonkProcessor::folder()
 {
-    if (i == typeIndex()) { audition(); return; }
-    remember();
-    Sound s; s.kind = names::kindOf[juce::jlimit (0, 6, i)];
-    menu = s.kind == 3 ? 1 : 0;
-    const auto& st = names::styles (s.kind)[(size_t) menu];
-    s.style = s.kind == 6 ? 1u : st.style;
-    s.seed = seedFor (s.kind, st);
-    set (s, natural (s));
-    audition();
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Bloody Racket").getChildFile ("Donk");
 }
 
-void DonkProcessor::chooseStyle (int i) { menu = i; roll(); }
-
-juce::String DonkProcessor::title() const
+bool DonkProcessor::write (int slot, const juce::File& file) const
 {
-    const auto s = sound();
-    return names::types[typeIndex()] + " " + juce::String (s.seed) + (s.mutAmt > 0 ? "." + juce::String (s.mutSeed % 1000) : juce::String());
+    if (! lib.ok() || ! juce::isPositiveAndBelow (slot, engines)) return false;
+    Sound s;
+    { const juce::SpinLock::ScopedLockType l (lock); s = slots[(size_t) slot].sound; }
+    const auto k = knobs (slot);
+    const auto sr = juce::jlimit (22050.0f, 192000.0f, rate);
+    juce::AudioBuffer<float> b (1, (int) (sr * 12.0f));
+    const auto n = (int) lib.hit (s.kind, s.style, s.seed, s.note, s.muts.data(), s.mutCount, k.data(), k.size(), sr, 1.0f, b.getWritePointer (0), (size_t) b.getNumSamples());
+    if (n <= 0) return false;
+    if (const auto top = b.getMagnitude (0, n); top > 0.0001f) b.applyGain (0, n, 0.891f / top);
+
+    file.getParentDirectory().createDirectory();
+    file.deleteFile();
+    std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+    if (stream == nullptr) return false;
+    if (auto w = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (sr).withNumChannels (1).withBitsPerSample (24)))
+        return w->writeFromAudioSampleBuffer (b, 0, n);
+    return false;
 }
 
 //==============================================================================
 void DonkProcessor::getStateInformation (juce::MemoryBlock& block)
 {
     auto x = params.copyState().createXml();
-    const auto s = sound();
-    auto* e = x->createNewChildElement ("SOUND");
-    e->setAttribute ("version", 1);
-    e->setAttribute ("kind", (int) s.kind); e->setAttribute ("style", (int) s.style); e->setAttribute ("seed", (int) s.seed);
-    e->setAttribute ("mutSeed", (int) s.mutSeed); e->setAttribute ("mutAmt", (double) s.mutAmt); e->setAttribute ("menu", menu);
-    juce::String l; for (auto& k : locks) l << (k ? "1" : "0");
-    e->setAttribute ("locks", l);
+    x->setAttribute ("version", 2);
+    x->createNewChildElement ("PAGE")->addTextElement (json);
     copyXmlToBinary (*x, block);
 }
 
@@ -273,19 +300,24 @@ void DonkProcessor::setStateInformation (const void* data, int size)
 {
     auto x = getXmlFromBinary (data, size);
     if (x == nullptr || ! x->hasTagName (params.state.getType())) return;
-    if (auto* e = x->getChildByName ("SOUND"))
-    {
-        Sound s;
-        s.kind = (uint32_t) juce::jlimit (0, 6, e->getIntAttribute ("kind", 3)); s.style = (uint32_t) juce::jmax (0, e->getIntAttribute ("style", 5));
-        s.seed = (uint32_t) e->getIntAttribute ("seed", 117); s.mutSeed = (uint32_t) e->getIntAttribute ("mutSeed"); s.mutAmt = (float) e->getDoubleAttribute ("mutAmt");
-        { const juce::SpinLock::ScopedLockType l (lock); current = s; }
-        menu = juce::jlimit (0, (int) names::styles (s.kind).size() - 1, e->getIntAttribute ("menu"));
-        const auto l = e->getStringAttribute ("locks", "10000000");
-        for (int i = 0; i < 8; ++i) locks[(size_t) i] = l[i] == '1';
-        x->removeChildElement (e, true);
-    }
+    auto* e = x->getChildByName ("PAGE");
+    if (e == nullptr) return;   // saved by the first test build, before there were seven engines
+    const auto saved = e->getAllSubText();
+    x->removeChildElement (e, true);
+    const auto page = juce::JSON::parse (saved);
+    if (! page.isObject()) return;
+
+    ++changing;
+    json = saved;
     params.replaceState (juce::ValueTree::fromXml (*x));
-    refresh();
+    for (int s = 0; s < engines; ++s)
+    {
+        Sound sound;
+        if (read (page, s, sound)) { const juce::SpinLock::ScopedLockType l (lock); slots[(size_t) s].sound = sound; }
+        refresh (s);
+    }
+    --changing;
+    ++loads;
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new DonkProcessor(); }

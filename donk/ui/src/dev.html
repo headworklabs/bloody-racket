@@ -1,0 +1,25 @@
+<meta name="claude:search" content="Donk Dev: a playable FM drum synth in the browser. Pick one of seven engines, roll and mutate hits, turn eight knobs, then play them from an on-screen keyboard or over a test beat. Red, black and white, with a big round button that tears when it is hit.">
+<style>
+html,body{overflow:auto;overflow-x:clip}
+body{background:#0d0807;color:#f6ecdc;font:15px/1.4 Archivo,sans-serif}
+#rig{position:relative;margin:24px auto 0;overflow:hidden}
+#strip{max-width:660px;margin:18px auto 40px;padding:0 10px}
+#strip p{margin:12px 0 0;color:#cbbdae;font-size:14px;max-width:70ch}
+#strip .row{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+#strip button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:none}
+#strip #beat{height:44px;padding:0 20px;border-radius:99px;background:#9c2210;font-weight:700}
+#strip #beat[aria-pressed=true]{background:#f6ecdc;color:#160d0b}
+#keys{position:relative;height:120px;display:flex;gap:2px}
+#keys button{flex:1;background:#f6ecdc;color:#160d0b;position:relative;display:flex;align-items:flex-end;justify-content:center;padding:0 0 6px;font-size:13px;font-weight:600}
+#keys button.black{position:absolute;top:0;height:74px;background:#160d0b;color:#f6ecdc;z-index:1;box-shadow:0 0 0 2px #0d0807}
+#keys button.dead{opacity:.35}
+#keys button.down{background:#e8391d;color:#160d0b}
+#strip button:focus-visible{outline:3px solid #e8391d;outline-offset:2px}
+</style>
+<!--split-->
+<div id="rig">@@UI@@</div>
+<div id="strip">
+  <div class="row"><button id="beat" aria-pressed="false">Play a beat</button><span>All seven engines, 130 BPM. Change anything while it runs.</span></div>
+  <div id="keys" role="group" aria-label="Test keyboard"></div>
+  <p>This strip is only for trying Donk out here. It is not part of the plugin. Your computer keys work too: A is C3, W is C#3, and so on. Hold Shift to hit softer.</p>
+</div>

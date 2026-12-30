@@ -57,6 +57,10 @@ pub struct Voice {
     c_air: f32 = 0.0
     body: f32 = 1.0
     c_body: f32 = 1.0
+    /// How much faster than 44.1 kHz this runs. Noise, taps and held samples scale by it, so a hit keeps its
+    /// character at any sample rate. At 44.1 kHz it is exactly 1.
+    faster: f32 = 1.0
+    hiss: f32 = 1.0
 }
 
 /// Per-sample decay multiplier.
@@ -86,6 +90,8 @@ pub fn Voice.strike(p: Patch, sr: f32, vel: f32, seed: u64) -> Voice {
         c_body: if p.body_ms > 0.0 { keep(p.body_ms, sr) } else { 1.0 }
         rng: seed ^ 0x9E37_79B9u64
         vel: vel * vel
+        faster: sr / 44100.0
+        hiss: std.f32.sqrt(sr / 44100.0)
     }
     v.bp.set_params_at_sr(p.noise_hz, p.noise_q, sr)
     if p.m_amt > 0.0 {
@@ -126,17 +132,17 @@ pub fn Voice.step(mut v: Voice) -> f32 {
     let i_ring = p.hz.to_f64() * p.ring_ratio.to_f64() / over_sr
     let tone_idx = p.tone_amt * (p.tone_hold + (1.0 - p.tone_hold) * v.tone)
     let clang_idx = p.clang_amt * v.clang
-    let white = audio.rng_bipolar(mut v.rng)
+    let white = audio.rng_bipolar(mut v.rng) * v.hiss
     let n = v.bp.step(audio.SvfMode.BandPass, white) * p.noise_amt * v.noise * 1.6
     if p.m_amt > 0.0 {
-        let hit = white * v.noise + (if v.t == 0 { p.strike } else { 0.0 })
+        let hit = white * v.noise + (if v.t == 0 { p.strike * v.faster } else { 0.0 })
         let r1 = v.m1.step(audio.SvfMode.BandPass, hit) * v.m1.k
         let r2 = v.m2.step(audio.SvfMode.BandPass, hit) * v.m2.k
         let r3 = v.m3.step(audio.SvfMode.BandPass, hit) * v.m3.k
         n += (r1 + r2 * 0.75 + r3 * 0.55) * p.m_amt * 24.0
     }
     if p.air_amt > 0.0 {
-        n += v.wires.step(audio.SvfMode.BandPass, audio.rng_bipolar(mut v.rng)) * p.air_amt * v.air
+        n += v.wires.step(audio.SvfMode.BandPass, audio.rng_bipolar(mut v.rng) * v.hiss) * p.air_amt * v.air
         v.air = v.air * v.c_air
     }
     let comb_len = over_sr.to_f32() / audio.clamp_f32(p.comb_hz, 60.0, 12000.0)
@@ -210,7 +216,7 @@ pub fn Voice.step(mut v: Voice) -> f32 {
         v.held_n -= 1.0
         if v.held_n <= 0.0 {
             v.held = y
-            v.held_n += if p.crush_slide == 0.0 { p.crush } else { audio.clamp_f32(p.crush * audio.fast_exp2(p.crush_slide * (1.0 - v.slide)), 1.0, 24.0) }
+            v.held_n += (if p.crush_slide == 0.0 { p.crush } else { audio.clamp_f32(p.crush * audio.fast_exp2(p.crush_slide * (1.0 - v.slide)), 1.0, 24.0) }) * v.faster
         }
         y = v.held
     }
@@ -317,6 +323,43 @@ pub fn knobs_of(kind: u32, style: u32, seed: u32, note: f32, mut_seed: u32, mut_
     // The lowest resonance, when that is what carries the note.
     if out.len() > 16 { out[16] = if shown.m_amt > 0.0 { shown.m_hz } else { 0.0 } }
     16u32
+}
+
+/// Rolled, then mutated once for every pair in `muts`: a seed, then an amount.
+priv fn grown(kind: Kind, style: u32, seed: u32, note: f32, muts: [f32]) -> Patch {
+    let p = made(kind, style, seed, note, 0u32, 0.0)
+    let i: u64 = 0
+    while i + 1 < muts.len() {
+        let amt = audio.clamp_f32(muts[i + 1], 0.0, 1.0)
+        if amt > 0.0 { p = mutate(p, audio.clamp_f32(muts[i], 0.0, 16777215.0).to_u32(), amt) }
+        i += 2
+    }
+    p
+}
+
+/// `donk_hit` with any number of mutations.
+@export("donk_grown_hit")
+pub fn grown_hit(kind: u32, style: u32, seed: u32, note: f32, muts: [f32], knobs: [f32], sr: f32, vel: f32, mut out: [f32]) -> u32 {
+    let k = kind_of(kind)
+    let p = dial(grown(k, style, seed, note, muts), k, knobs)
+    render(p, audio.clamp_f32(sr, 22050.0, 192000.0), audio.clamp_f32(vel, 0.0, 1.0), seed.to_u64(), mut out).to_u32()
+}
+
+/// `donk_knobs` with any number of mutations.
+@export("donk_grown_knobs")
+pub fn grown_knobs(kind: u32, style: u32, seed: u32, note: f32, muts: [f32], knobs: [f32], mut out: [f32]) -> u32 {
+    if out.len() < 17 { return 0u32 }
+    let k = kind_of(kind)
+    let p = grown(k, style, seed, note, muts)
+    let shown = dial(p, k, knobs)
+    let at = positions(p, k)
+    let say = readout(shown, k, if knobs.len() == KNOBS { knobs[0] } else { at[0] })
+    for i in 0..KNOBS {
+        out[i] = at[i]
+        out[KNOBS + i] = say[i]
+    }
+    out[16] = if shown.m_amt > 0.0 { shown.m_hz } else { 0.0 }
+    17u32
 }
 
 /// Which kind of tonal snare a seed gives: 0 pitched-up, 1 rim, 2 EQ'd clap, 3 resonator, 4 knock, 5 two-tone.

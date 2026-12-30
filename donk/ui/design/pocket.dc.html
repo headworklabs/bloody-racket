@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Donk, Pocket</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
+<style>
+body{margin:0}
+a{color:#160d0b}a:hover{color:#f6ecdc}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid #f6ecdc;outline-offset:2px}
+.lk{opacity:0;transition:opacity .12s}.kn:hover .lk,.lk:focus-visible,.lk.on{opacity:1}
+.ic{transition:transform .12s}.ic:hover{transform:scale(1.05)}.ic:active{transform:scale(.94)}
+.opt:hover{background:#e8391d;color:#160d0b}
+.ty:hover{background:rgba(22,13,11,.14)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 660px; height: 760px; box-sizing: border-box; border: 10px solid #160d0b; overflow: hidden; background: #e8391d; color: #160d0b; font-family: Archivo, 'Arial Narrow', sans-serif; font-size: 15px; user-select: none">
+<div aria-hidden="true" style="position: absolute; left: -40px; right: -40px; top: 110px; height: 500px; filter: blur(9px); background: repeating-linear-gradient(90deg, rgba(60,6,2,0) 0px, rgba(60,6,2,.62) 26px, rgba(60,6,2,.08) 47px, rgba(255,92,58,.35) 60px, rgba(60,6,2,.42) 84px, rgba(60,6,2,0) 118px); -webkit-mask-image: linear-gradient(180deg, transparent, #000 26%, #000 72%, transparent); mask-image: linear-gradient(180deg, transparent, #000 26%, #000 72%, transparent)"></div>
+<div style="position: relative; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 14px 22px 0">
+<div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
+<h1 style="margin: 0; font-size: 36px; line-height: 1; font-weight: 900; font-stretch: 125%; letter-spacing: -.03em">DONK</h1>
+<div role="group" aria-label="Keyboard mode" style="display: flex; padding: 3px; border-radius: 99px; background: #cf3219">
+<sc-for list="{{ modes }}" as="m" hint-placeholder-count="2">
+<button onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" title="{{ m.tip }}" style="height: 32px; padding: 0 16px; border-radius: 99px; font-weight: 750; background: {{ m.bg }}; color: {{ m.fg }}">{{ m.name }}</button>
+</sc-for>
+</div>
+</div>
+
+<div role="group" aria-label="Engine" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 8px; border-bottom: 3px solid #160d0b">
+<sc-for list="{{ engines }}" as="e" hint-placeholder-count="7">
+<button onClick="{{ e.pick }}" aria-pressed="{{ e.on }}" style="height: 48px; border-radius: 0; background: {{ e.bg }}; color: {{ e.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1">
+<span style="font-size: 17px; font-weight: 900; font-stretch: 106%; letter-spacing: -.02em">{{ e.name }}</span>
+<sc-if value="{{ multi }}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; font-weight: 600">{{ e.key }}</span></sc-if>
+</button>
+</sc-for>
+</div>
+
+<div role="group" aria-label="Type" style="position: relative; z-index: 5; display: flex; justify-content: center; gap: 0; margin-top: 14px; height: 34px">
+<sc-for list="{{ types }}" as="t" hint-placeholder-count="6">
+<span style="position: relative; display: flex; border-radius: 99px; background: {{ t.bg }}; color: {{ t.fg }}">
+<button class="ty" onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="height: 34px; padding: 0 12px; border-radius: 99px; font-size: 15px; font-weight: {{ t.weight }}">{{ t.name }}</button>
+<sc-if value="{{ t.more }}" hint-placeholder-val="{{ false }}">
+<button class="ty" onClick="{{ t.open }}" aria-label="Kinds of Tonal" style="width: 32px; height: 34px; border-radius: 99px; margin-left: -10px"><svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.5L6 6l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="miter"></path></svg></button>
+</sc-if>
+<sc-if value="{{ t.menu }}" hint-placeholder-val="{{ false }}">
+<span style="position: absolute; top: 40px; left: 0; width: 176px; padding: 6px; border-radius: 0; border: 2.500px solid #160d0b; background: #9c2210; color: #f6ecdc; display: flex; flex-direction: column">
+<sc-for list="{{ kinds }}" as="k" hint-placeholder-count="7"><button class="opt" onClick="{{ k.pick }}" style="height: 34px; padding: 0 12px; border-radius: 0; text-align: left; font-weight: {{ k.weight }}">{{ k.name }}</button></sc-for>
+</span>
+</sc-if>
+</span>
+</sc-for>
+</div>
+
+
+<div style="flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: {{ gap }}">
+<div style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px">
+<button class="ic" onClick="{{ roll }}" aria-label="Roll a new sound" title="Roll" style="width: {{ side }}; height: {{ side }}; border-radius: 50%; background: #160d0b; display: grid; place-items: center">
+<svg style="width: 52%; height: 52%" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><path d="M4 4h32v32H4z" fill="#f6ecdc"></path><path d="M9 9h6v6H9zM25 9h6v6h-6zM17 17h6v6h-6zM9 25h6v6H9zM25 25h6v6h-6z" fill="#160d0b"></path></svg>
+</button>
+<button class="ic" onClick="{{ mutate }}" onMouseEnter="{{ popIn }}" onMouseLeave="{{ popOut }}" aria-label="{{ mutLabel }}" title="Mutate" style="width: {{ side }}; height: {{ side }}; border-radius: 50%; background: #160d0b; display: grid; place-items: center"><svg style="width: 52%; height: 52%" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><path d="M8 4h26v7H8zM8 21h26v5H8zM4 28h26v8H4z" fill="#f6ecdc"></path><path d="M0 13h26v6H0z" fill="#e8391d"></path></svg></button>
+<sc-if value="{{ mutShow }}" hint-placeholder-val="{{ false }}">
+<div onMouseEnter="{{ popIn }}" onMouseLeave="{{ popOut }}" style="position: absolute; z-index: 6; left: -4px; top: 100%; padding-top: 6px">
+<label style="display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 18px; border-radius: 99px; background: #160d0b; color: #f6ecdc; font-weight: 700"><input type="range" min="5" max="100" value="{{ amt100 }}" onChange="{{ setAmt }}" aria-label="Mutate amount" style="width: 150px; height: 40px; accent-color: #e8391d"><span style="width: 44px">{{ mutPct }}</span></label>
+</div>
+</sc-if>
+</div>
+<button onPointerDown="{{ hit }}" onKeyDown="{{ hitKey }}" aria-label="{{ hitLabel }}" style="position: relative; width: {{ big }}; height: {{ big }}; flex: none; border-radius: 50%; transition: width .2s, height .2s">
+<canvas ref="{{ cv }}" width="760" height="760" aria-hidden="true" style="position: absolute; left: -7.600%; top: -7.600%; width: 115.200%; height: 115.200%; pointer-events: none"></canvas>
+<span style="position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none">
+<span style="font-size: {{ nameSize }}; line-height: 1.05; font-weight: 900; font-stretch: 122%; letter-spacing: -.02em">{{ name }}</span>
+<span style="margin-top: 4px; font-size: {{ aboutSize }}; font-weight: 600">{{ about }}</span>
+</span>
+</button>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 16px">
+<button class="ic" aria-label="Drag this hit into your project" title="Drag into Ableton" style="width: {{ side }}; height: {{ side }}; border-radius: 50%; background: #160d0b; cursor: grab; display: grid; place-items: center">
+<svg style="width: 52%; height: 52%" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><path d="M2 17h4v8H2zM9 11h4v20H9zM16 4h4v34h-4zM23 23h4v9h-4z" fill="#f6ecdc"></path><path d="M25 3h13v13h-4.500V10.700L26.500 18.700L23.300 15.500L31.300 7.500H25z" fill="#e8391d"></path></svg>
+</button>
+<button class="ic" aria-label="Save this hit as a WAV" title="Save as" style="width: {{ side }}; height: {{ side }}; border-radius: 50%; background: #160d0b; display: grid; place-items: center">
+<svg style="width: 52%; height: 52%" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><path d="M17.500 3h5v13h7L20 26L10.500 16h7z" fill="#f6ecdc"></path><path d="M3 25h5v7h24v-7h5v12H3z" fill="#f6ecdc"></path></svg>
+</button>
+</div>
+</div>
+<div style="position: relative; z-index: 4; display: flex; align-items: center; gap: 14px; height: 44px; margin-bottom: 14px">
+<div role="group" aria-label="History, newest first" style="position: relative; width: 240px; flex: none; display: flex; justify-content: space-between; align-items: center">
+<span aria-hidden="true" style="position: absolute; left: 14px; right: 14px; height: 3px; border-radius: 3px; background: rgba(22,13,11,.25)"></span>
+<span aria-hidden="true" style="position: absolute; left: 14px; width: {{ histW }}; height: 3px; border-radius: 3px; background: #160d0b"></span>
+<sc-for list="{{ dots }}" as="d" hint-placeholder-count="6">
+<button onClick="{{ d.pick }}" disabled="{{ d.off }}" aria-label="{{ d.label }}" title="{{ d.label }}" style="position: relative; width: 30px; height: 44px; display: grid; place-items: center"><span style="width: {{ d.size }}; height: {{ d.size }}; box-sizing: border-box; border-radius: 50%; background: {{ d.bg }}; border: {{ d.border }}"></span></button>
+</sc-for>
+</div>
+<span style="flex: none; width: 14px"></span>
+<div style="position: relative; flex: 1">
+<button onClick="{{ togglePresets }}" aria-expanded="{{ presetsOpen }}" style="width: 100%; height: 42px; padding: 0 16px 0 18px; border-radius: 99px; background: #9c2210; box-shadow: inset 0 0 0 2.500px #160d0b; color: #f6ecdc; display: flex; align-items: center; justify-content: space-between; font-weight: 700"><span>{{ presetName }}</span><svg width="13" height="9" viewBox="0 0 12 8" aria-hidden="true"><path d="M1.5 1.5L6 6l4.5-4.5" fill="none" stroke="#f6ecdc" stroke-width="2.2" stroke-linejoin="miter"></path></svg></button>
+<sc-if value="{{ presetsOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; right: 0; bottom: 50px; width: 290px; max-height: 380px; overflow-y: auto; box-sizing: border-box; padding: 8px; border-radius: 0; border: 2.500px solid #160d0b; background: #9c2210; color: #f6ecdc">
+<sc-for list="{{ bank }}" as="g" hint-placeholder-count="3">
+<div style="padding: 10px 12px 4px; font-size: 14px; font-weight: 600; color: #ffb9a6">{{ g.name }}</div>
+<sc-for list="{{ g.items }}" as="p" hint-placeholder-count="3"><button class="opt" onClick="{{ p.pick }}" style="display: flex; justify-content: space-between; width: 100%; height: 34px; align-items: center; padding: 0 12px; border-radius: 0; font-weight: 650"><span>{{ p.name }}</span><span style="font-weight: 450">{{ p.note }}</span></button></sc-for>
+</sc-for>
+</div>
+</sc-if>
+</div>
+
+<button class="ic" onClick="{{ save }}" aria-label="{{ saveText }}" title="{{ saveText }}" style="flex: none; width: 44px; height: 44px; border-radius: 50%; background: {{ saveBg }}; box-shadow: inset 0 0 0 2.500px #160d0b; display: grid; place-items: center"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="{{ saveIcon }}" fill="none" stroke="{{ saveInk }}" stroke-width="3.400" stroke-linejoin="miter"></path></svg></button>
+</div>
+<div style="margin: 0 -22px; padding: 0 22px; background: #160d0b; color: #f6ecdc">
+<button onClick="{{ toggle }}" aria-expanded="{{ open }}" style="display: flex; width: 100%; height: 50px; align-items: center; justify-content: space-between; font-size: 17px; font-weight: 850; font-stretch: 110%"><span>{{ drawerText }}</span><span style="font-size: 15px; font-weight: 550; font-stretch: 100%">{{ summary }}</span><svg width="18" height="12" viewBox="0 0 12 8" aria-hidden="true"><path d="{{ chevron }}" fill="none" stroke="#f6ecdc" stroke-width="2" stroke-linejoin="miter"></path></svg></button>
+<sc-if value="{{ open }}" hint-placeholder-val="{{ true }}">
+<div style="padding: 4px 0 14px">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 14px">
+<sc-for list="{{ knobs }}" as="k" hint-placeholder-count="8">
+<div class="kn" style="position: relative; display: flex; align-items: center; gap: 9px; height: 50px">
+<button onPointerDown="{{ k.down }}" onDoubleClick="{{ k.home }}" onKeyDown="{{ k.key }}" aria-label="{{ k.label }}" title="Drag. Double-click to go back to the roll" style="width: 48px; height: 48px; flex: none; cursor: ns-resize; border-radius: 50%">
+<svg width="48" height="48" viewBox="0 0 66 66" aria-hidden="true" style="display: block"><path d="{{ k.track }}" fill="none" stroke="#f6ecdc" stroke-opacity=".25" stroke-width="4.500" stroke-linecap="round"></path><path d="{{ k.arc }}" fill="none" stroke="#f6ecdc" stroke-width="4.500" stroke-linecap="round"></path><circle cx="33" cy="33" r="21" fill="#e8391d"></circle><path d="{{ k.tick }}" stroke="#e8391d" stroke-width="3.500" stroke-linecap="round"></path><path d="{{ k.point }}" stroke="#160d0b" stroke-width="4" stroke-linecap="round"></path></svg>
+</button>
+<span style="display: flex; flex-direction: column; line-height: 1.2"><span style="font-size: 15px; font-weight: 800; font-stretch: 108%">{{ k.name }}</span><span style="font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums">{{ k.value }}</span></span>
+<button class="{{ k.lockClass }}" onClick="{{ k.lock }}" aria-pressed="{{ k.locked }}" aria-label="{{ k.lockLabel }}" title="{{ k.lockLabel }}" style="position: absolute; right: 0; top: 11px; width: 26px; height: 28px; border-radius: 0; background: {{ k.lockBg }}; color: {{ k.lockFg }}; display: grid; place-items: center"><svg width="13" height="16" viewBox="0 0 20 24" aria-hidden="true"><rect x="2" y="11" width="16" height="11" fill="currentColor"></rect><path d="{{ k.shackle }}" fill="none" stroke="currentColor" stroke-width="2.800"></path></svg></button>
+</div>
+</sc-for>
+</div>
+
+
+<div style="display: flex; align-items: center; gap: 12px; height: 44px; margin-top: 14px">
+<span style="width: 50px; font-size: 15px; font-weight: 800; font-stretch: 108%">Level</span>
+<button onClick="{{ quieter }}" aria-label="Down 0.1 dB" title="Down 0.1 dB" style="width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 2px #f6ecdc; font-size: 18px; font-weight: 700; line-height: 1">−</button>
+<button onPointerDown="{{ levelDown }}" onDoubleClick="{{ levelHome }}" onKeyDown="{{ levelKey }}" aria-label="{{ levelLabel }}" title="Moves in half-dB steps" style="position: relative; flex: 1; height: 44px; cursor: ew-resize">
+<span style="position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 8px; background: rgba(246,236,220,.25)"></span>
+<span style="position: absolute; left: 0; top: 19px; width: {{ levelW }}; height: 6px; border-radius: 8px; background: #f6ecdc"></span>
+<span style="position: absolute; left: 85.700%; top: 13px; width: 2px; height: 18px; margin-left: -1px; border-radius: 3px; background: #f6ecdc"></span>
+<span style="position: absolute; left: {{ levelW }}; top: 11px; width: 22px; height: 22px; margin-left: -11px; box-sizing: border-box; border-radius: 50%; background: #e8391d; border: 4px solid #f6ecdc"></span>
+</button>
+<button onClick="{{ louder }}" aria-label="Up 0.1 dB" title="Up 0.1 dB" style="width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 2px #f6ecdc; font-size: 18px; font-weight: 700; line-height: 1">+</button>
+<span style="width: 64px; text-align: right; font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums">{{ levelText }}</span>
+</div>
+</div>
+</sc-if>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"tear":{"editor":"range","default":1,"min":0,"max":2,"step":0.1,"section":"Donk button"},"$preview":{"width":660,"height":760}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.E = [
+      { name: 'Kick', key: 'C3', types: ['Sub', 'Punch', 'Electro', 'Hard', 'Broken'], base: [.5, .58, .5, .45, .2, .08, .4, .55], note: 'F0', len: [50, 1200], noise: .05, hz: 9, seed: 20, type: 2 },
+      { name: 'Tom', key: 'C#3', types: ['Simmons', 'Deep', 'Ring-mod', 'Noisy', 'Tuned pair'], base: [.5, .5, .4, .4, .3, .2, .4, .5], note: 'C1', len: [50, 1400], noise: .12, hz: 14, seed: 28, type: 0 },
+      { name: 'Donk', key: 'D3', types: ['Bounce', 'Hollow', 'Rubber', 'Metallic', 'Dirty'], base: [.5, .46, .5, .62, .2, .15, .3, .45], note: 'F1', len: [25, 600], noise: .05, hz: 20, seed: 15, type: 1 },
+      { name: 'Snare', key: 'Eb3', types: ['Tonal', 'Rim', 'Clap', 'Noisy', 'Two-tone'], base: [.5, .3, .6, .45, .62, .6, .3, .44], note: 'F3', len: [12, 500], noise: .5, hz: 34, seed: 117, type: 1 },
+      { name: 'Perc', key: 'E3', types: ['Block', 'Ping', 'Zap', 'Ring-mod', 'Crushed', 'Pluck'], base: [.5, .4, .55, .55, .3, .5, .35, .4], note: 'F3', len: [8, 700], noise: .12, hz: 44, seed: 60, type: 0 },
+      { name: 'Metal', key: 'F3', types: ['Trash crash', 'Gong', 'Ride', 'Cowbell', 'Shimmer'], base: [.5, .25, .5, .74, .45, .3, .4, .6], note: 'F', len: [15, 3000], noise: .7, hz: 90, seed: 14, type: 1 },
+      { name: 'Hat', key: 'F#3', types: ['Crisp', 'Resonant', 'Tonal', 'Aliased', 'Phased', 'Glitch'], base: [.5, .3, .55, .8, .6, .5, .35, .3], note: 'F', len: [6, 900], noise: .85, hz: 120, seed: 23, type: 3 },
+    ];
+    this.K = ['Tune', 'Drop', 'Speed', 'Decay', 'Clang', 'Bite', 'Ring', 'Dirt'];
+    this.MAP = [0, 1, 2, 7, 3, 4, 5, 6];
+    this.KINDS = ['Top three', 'Pitched-up', 'Tap', 'Resonator', 'Knock', 'Pair', 'EQ clap'];
+    const eng = this.E.map((e, i) => {
+      const hist = [];
+      const n = i === 3 ? 4 : 1 + (i % 3);
+      for (let j = 0; j < n; j++) hist.push(this.make(e, e.seed + j * 37, e.type));
+      return { hist, cur: 0, want: e.type, kind: 0, level: -6, locks: [1, 0, 0, 0, 0, 0, 0, 0], mine: [] };
+    });
+    this.state = { sel: 3, multi: false, eng, amt: .6, mutShow: false, menu: false, presets: false, open: false };
+    this.cv = (el) => { this.canvas = el; if (el) this.paint(0); };
+    this.kick = 0;
+  }
+  rnd(seed) { let a = seed * 2654435761 >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  make(e, seed, type) {
+    const r = this.rnd(seed), k = e.base.map((b, i) => i ? Math.min(.98, Math.max(.02, b + (r() - .5) * .34)) : .5);
+    const t = type > 0 ? type - 1 : Math.floor(r() * e.types.length);
+    return { seed, mut: 0, type: t, k, home: [...k], kind: 1 + Math.floor(r() * 3) };
+  }
+  componentDidMount() {
+    this.calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (document.fonts) document.fonts.ready.then(() => this.paint(0));
+    this.paint(0);
+  }
+  componentDidUpdate() { if (!this.raf) this.paint(0); }
+  componentWillUnmount() { cancelAnimationFrame(this.raf); if (this.off) this.off(); }
+  S() { return this.state.eng[this.state.sel]; }
+  put(change, extra) { this.setState((s) => ({ ...extra, eng: s.eng.map((x, i) => i === s.sel ? { ...x, ...change(x) } : x) })); }
+  spawn(fn) {
+    this.put((x) => { const n = fn(x), was = x.hist[x.cur].k; n.k = n.k.map((v, i) => x.locks[i] ? was[i] : v); return { hist: [n, ...x.hist].slice(0, 6), cur: 0 }; }, { menu: false, presets: false });
+    this.strike(1);
+  }
+  roll(want) { const e = this.E[this.state.sel]; this.spawn((x) => { const n = this.make(e, 1 + Math.floor(Math.random() * 998), want === undefined ? x.want : want); if (x.kind) n.kind = x.kind; return n; }); }
+  mutate() { this.spawn((x) => { const c = x.hist[x.cur]; const k = c.k.map((v, i) => i ? Math.min(.98, Math.max(.02, v + (Math.random() - .5) * .5 * this.state.amt)) : v); return { ...c, mut: 1 + c.mut % 25, k, home: [...k] }; }); }
+  strike(v) {
+    cancelAnimationFrame(this.raf);
+    if (this.calm && this.calm.matches) { this.raf = 0; return; }
+    const t0 = performance.now();
+    const go = (t) => { const p = (t - t0) / 420; if (p >= 1) { this.raf = 0; this.paint(0); return; } this.paint(v * Math.pow(1 - p, 2), t); this.raf = requestAnimationFrame(go); };
+    this.raf = requestAnimationFrame(go);
+  }
+  wave() {
+    const e = this.E[this.state.sel], x = this.S(), h = x.hist[x.cur], k = h.k, N = 1500, out = new Float32Array(N), r = this.rnd(h.seed * 31 + h.mut + 7);
+    const span = .08 + k[7] * .34, noise = Math.min(1, e.noise * (.3 + k[4] * 1.3)), f = e.hz * 1.35 * Math.pow(2, (k[0] - .5) * 2);
+    let ph = 0, ph2 = 0;
+    for (let i = 0; i < N; i++) {
+      const t = i / N, env = Math.exp(-t / span * 2.2);
+      ph += f * (1 + k[1] * 5 * Math.exp(-t * 34 * (.3 + k[2]))) / N; ph2 += f * 2.76 / N;
+      let y = Math.sin(6.283 * ph + Math.sin(6.283 * ph2) * k[3] * 2.4 * Math.exp(-t * 9)) * (1 - noise * .7) + (r() * 2 - 1) * noise * Math.exp(-t / span * 1.4) + Math.sin(6.283 * ph2) * k[5] * .3;
+      out[i] = Math.tanh(y * (1 + k[6] * 3)) * env;
+    }
+    return out;
+  }
+  // The button is drawn once, then its left side is cut into strips and pulled sideways.
+  paint(hit, now) {
+    const c = this.canvas; if (!c) return;
+    const W = 760, x = c.getContext('2d'), b = this.buf || (this.buf = document.createElement('canvas')); b.width = b.height = W;
+    const g = b.getContext('2d'), R = 306, m = W / 2, dirt = this.S().hist[this.S().cur].k[6];
+    g.fillStyle = '#5c0d04'; g.beginPath(); g.arc(m, m + 20, R, 0, 7); g.fill();
+    g.fillStyle = '#f6ecdc'; g.beginPath(); g.arc(m, m + hit * 9, R, 0, 7); g.fill();
+    const w = this.wave(), base = 226, tall = 84 * (1 + hit * .22);
+    g.strokeStyle = '#160d0b'; g.lineWidth = 4; g.lineJoin = 'round'; g.beginPath();
+    for (let i = 0; i <= w.length; i++) { const a = i / w.length * 6.2832 - 1.5708, q = base + (w[i % w.length] || 0) * tall; g.lineTo(m + Math.cos(a) * q, m + hit * 9 + Math.sin(a) * q); }
+    g.stroke();
+    x.clearRect(0, 0, W, W); x.drawImage(b, 0, 0);
+    const amt = (14 + dirt * 74 + hit * 120) * (this.props.tear ?? 1); if (amt < 1) return;
+    const seed = this.S().hist[this.S().cur].seed + (hit ? Math.floor((now || 0) / 45) : 0), r = this.rnd(seed + 99);
+    for (let y = 60; y < 716;) {
+      const h = 3 + Math.floor(r() * r() * 26), on = r() < .42 + dirt * .4 + hit * .3, d = on ? (r() * r() * 1.25 - .12) * amt : 0;
+      if (on) { x.clearRect(0, y, m - 60, h); const cut = m - 60; x.drawImage(b, 0, y, cut, h, -d, y, cut + d, h); }
+      y += h;
+    }
+  }
+  arc(cx, r, from, to) { const p = (v) => { const a = (v * 270 - 225) * Math.PI / 180; return (cx + Math.cos(a) * r).toFixed(2) + ' ' + (cx + Math.sin(a) * r).toFixed(2); }; return 'M' + p(from) + 'A' + r + ' ' + r + ' 0 ' + ((to - from) * 270 > 180 ? 1 : 0) + ' 1 ' + p(Math.max(to, from + .001)); }
+  spoke(cx, r1, r2, v) { const a = (v * 270 - 225) * Math.PI / 180; return 'M' + (cx + Math.cos(a) * r1).toFixed(2) + ' ' + (cx + Math.sin(a) * r1).toFixed(2) + 'L' + (cx + Math.cos(a) * r2).toFixed(2) + ' ' + (cx + Math.sin(a) * r2).toFixed(2); }
+  drag(ev, move, up) {
+    ev.preventDefault(); const x0 = ev.clientX, y0 = ev.clientY; let far = false;
+    const mv = (e) => { if (Math.hypot(e.clientX - x0, e.clientY - y0) > 3) far = true; if (far) move(e.clientX - x0, y0 - e.clientY, e); };
+    const end = () => { this.off(); if (up) up(far); };
+    this.off = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  }
+  setK(i, v) { this.put((x) => ({ hist: x.hist.map((h, j) => j === x.cur ? { ...h, k: h.k.map((q, n) => n === i ? Math.min(1, Math.max(0, v)) : q) } : h) })); }
+  value(i, v, e) {
+    const ms = (q) => q >= 1000 ? (q / 1000).toFixed(2) + ' s' : q >= 10 ? Math.round(q) + ' ms' : q.toFixed(1) + ' ms';
+    if (i === 0) { const N = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'], m = e.note.match(/^([A-G][b#]?)(-?\d)?$/), n = N.indexOf(m[1]) + Math.round((v - .5) * 24) + (m[2] === undefined ? 48 : (+m[2]) * 12), o = Math.floor(n / 12); return N[((n % 12) + 12) % 12] + (m[2] === undefined ? '' : o); }
+    if (i === 1) return Math.round(v * 60) + ' st';
+    if (i === 2) return ms(160 * Math.pow(.005, v));
+    if (i === 7) return ms(e.len[0] * Math.pow(e.len[1] / e.len[0], v));
+    return String(Math.round(v * 100));
+  }
+  title(h, e) { return e.name + ' ' + h.seed + (h.mut ? String.fromCharCode(97 + h.mut) : ''); }
+  styleName(h, e) { const t = e.types[h.type]; return t === 'Tonal' && e.name === 'Snare' ? 'Tonal ' + this.KINDS[h.kind].toLowerCase().replace('eq', 'EQ') : t; }
+  level(d, abs) { this.put((x) => ({ level: Math.min(6, Math.max(-36, Math.round((abs === undefined ? x.level + d : abs) * 10) / 10)) })); }
+  renderVals() {
+    const s = this.state, e = this.E[s.sel], x = this.S(), h = x.hist[x.cur], ink = '#160d0b', bone = '#f6ecdc';
+    const seg = (on) => ({ bg: on ? '#9c2210' : 'transparent', fg: on ? bone : ink, on });
+    const bank = e.types.map((t, ti) => ({ name: t, items: [0, 1, 2].slice(0, ti === 0 ? 3 : 2).map((j) => { const p = { ...this.make(e, e.seed + ti * 53 + j * 11, ti + 1) }; return { name: e.name + ' ' + p.seed, note: this.value(0, p.k[0], e), pick: () => { this.put((q) => ({ hist: [p, ...q.hist].slice(0, 6), cur: 0, want: ti + 1 }), { presets: false }); this.strike(1); } }; }) }));
+    if (x.mine.length) bank.unshift({ name: 'Yours', items: x.mine.map((p) => ({ name: this.title(p, e), note: this.styleName(p, e), pick: () => { this.put((q) => ({ hist: [p, ...q.hist].slice(0, 6), cur: 0 }), { presets: false }); this.strike(1); } })) });
+    const saved = x.mine.some((p) => p.seed === h.seed && p.mut === h.mut);
+    const lv = (x.level + 36) / 42 * 100 + '%';
+    return {
+      open: s.open, toggle: () => this.setState({ open: !s.open, presets: false, menu: false }), drawerText: 'Tweak',
+      summary: 'Drop ' + this.value(1, h.k[1], e) + ', Decay ' + this.value(7, h.k[7], e) + ', Level ' + x.level.toFixed(1) + ' dB', chevron: s.open ? 'M1.5 6L6 1.5L10.5 6' : 'M1.5 1.5L6 6l4.5-4.5',
+      side: s.open ? '58px' : '70px', gap: s.open ? '44px' : '38px', big: s.open ? '200px' : '330px', nameSize: s.open ? '19px' : '29px', aboutSize: s.open ? '13px' : '16px',
+      mutate: () => this.mutate(), amt100: Math.round(s.amt * 100), setAmt: (ev) => this.setState({ amt: ev.target.value / 100 }),
+      popIn: () => { clearTimeout(this.pop); if (!s.mutShow) this.setState({ mutShow: true }); }, popOut: () => { clearTimeout(this.pop); this.pop = setTimeout(() => this.setState({ mutShow: false }), 450); },
+      saveBg: saved ? ink : 'transparent', saveInk: saved ? bone : ink, saveIcon: saved ? 'M4 11.5l5 5L18 6' : 'M11 4v14M4 11h14',
+      cv: this.cv, multi: s.multi,
+      modes: [['Single', 'The chosen engine, played up and down the keys from C3'], ['Multi', 'One key per engine, starting at C3']].map(([name, tip], i) => ({ name, tip, ...seg(s.multi === !!i), pick: () => this.setState({ multi: !!i }) })),
+      engines: this.E.map((q, i) => ({ name: q.name, key: q.key, on: i === s.sel, bg: i === s.sel ? ink : 'transparent', fg: i === s.sel ? bone : ink, pick: () => { this.setState({ sel: i, menu: false, presets: false }, () => this.strike(.8)); } })),
+      types: ['Any', ...e.types].map((name, i) => ({ name, on: x.want === i, weight: x.want === i ? 800 : 550, bg: x.want === i ? '#9c2210' : 'transparent', fg: x.want === i ? bone : ink, more: name === 'Tonal' && e.name === 'Snare', menu: name === 'Tonal' && e.name === 'Snare' && s.menu, open: () => this.setState({ menu: !s.menu, presets: false }), pick: () => { this.put(() => ({ want: i }), { menu: false }); this.roll(i); } })),
+      kinds: this.KINDS.map((name, i) => ({ name, weight: x.kind === i ? 800 : 500, pick: () => { this.put(() => ({ kind: i, want: 1 })); setTimeout(() => this.roll(1), 0); } })),
+      roll: () => this.roll(), name: this.title(h, e), about: this.styleName(h, e) + ', ' + this.value(0, h.k[0], e),
+      mutPct: Math.round(s.amt * 100) + '%', mutShow: s.mutShow, mutLabel: 'Mutate, amount ' + Math.round(s.amt * 100) + ' percent',
+      hit: (ev) => { const b = ev.currentTarget.getBoundingClientRect(), d = Math.hypot(ev.clientX - b.left - b.width / 2, ev.clientY - b.top - b.height / 2) / (b.width / 2); this.strike(Math.max(.25, 1.15 - d * .85)); },
+      hitKey: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this.strike(1); } }, hitLabel: 'Play ' + this.title(h, e),
+      presetsOpen: s.presets, togglePresets: () => this.setState({ presets: !s.presets, menu: false }), presetName: e.name + ' presets', bank,
+      save: () => { if (!saved) this.put((q) => ({ mine: [h, ...q.mine] })); }, saveText: saved ? 'Saved to presets' : 'Save to presets',
+      histW: (x.hist.length - 1) * 42 + 'px',
+      dots: [0, 1, 2, 3, 4, 5].map((i) => { const q = x.hist[i], on = i === x.cur; return { off: !q, label: q ? this.title(q, e) + ', ' + this.styleName(q, e) : 'Empty', size: on ? '24px' : q ? '14px' : '10px', bg: on ? bone : q ? ink : '#cf3219', border: on ? '6px solid ' + ink : q ? 'none' : '2px solid #a5240f', pick: () => { this.put(() => ({ cur: i })); this.strike(.8); } }; }),
+      knobs: this.K.map((name, n) => { const i = this.MAP[n], v = h.k[i], on = !!x.locks[i]; return { name, value: this.value(i, v, e), label: name + ', ' + this.value(i, v, e), track: this.arc(33, 28.5, 0, 1), arc: this.arc(33, 28.5, 0, v), tick: this.spoke(33, 25.5, 31.5, h.home[i]), point: this.spoke(33, 8, 17, v), locked: on, lockClass: on ? 'lk on' : 'lk', lockBg: on ? bone : 'transparent', lockFg: on ? ink : bone, lockLabel: (on ? 'Unlock ' : 'Lock ') + name, shackle: on ? 'M5.5 11V7a4.5 4.5 0 0 1 9 0v4' : 'M5.5 11V6a4.5 4.5 0 0 1 8.8-1.300',
+        lock: () => this.put((q) => ({ locks: q.locks.map((z, j) => j === i ? +!z : z) })), home: () => this.setK(i, h.home[i]),
+        down: (ev) => { const v0 = v; this.drag(ev, (dx, dy, m) => this.setK(i, v0 + (dy + dx * .5) / (m.shiftKey ? 900 : 180)), (far) => far && this.strike(.8)); },
+        key: (ev) => { const d = { ArrowUp: .02, ArrowRight: .02, ArrowDown: -.02, ArrowLeft: -.02 }[ev.key]; if (d) { ev.preventDefault(); this.setK(i, v + d); } } }; }),
+      levelW: lv, levelText: (x.level > 0 ? '+' : x.level < 0 ? '−' : '') + Math.abs(x.level).toFixed(1) + ' dB', levelLabel: e.name + ' level, ' + x.level.toFixed(1) + ' dB',
+      quieter: () => this.level(-.1), louder: () => this.level(.1), levelHome: () => this.level(0, 0),
+      levelDown: (ev) => { const b = ev.currentTarget.getBoundingClientRect(), at = (cx) => this.level(0, Math.round(((cx - b.left) / b.width * 42 - 36) * 2) / 2); at(ev.clientX); this.drag(ev, (dx, dy, m) => at(m.clientX)); },
+      levelKey: (ev) => { const d = { ArrowUp: .1, ArrowRight: .1, ArrowDown: -.1, ArrowLeft: -.1 }[ev.key]; if (d) { ev.preventDefault(); this.level(d); } },
+    };
+  }
+}
+</script>
+</body>
+</html>

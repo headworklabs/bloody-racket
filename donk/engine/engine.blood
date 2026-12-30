@@ -67,6 +67,143 @@ pub fn render_block(engine: u64, gain: f32, mut out: [f32]) -> u32 {
     live
 }
 
+const SLOTS: u64 = 7
+const PER_SLOT: u64 = 2
+
+/// Seven drums behind one handle. Each has its own voices, so a hit only ever cuts off its own drum.
+pub struct Kit {
+    sr: f32
+    voices: Vec<Voice>
+    gains: [f32; 14] = [0.0; 14]
+    next: [u64; 7] = [0; 7]
+}
+
+/// Opens a kit at `sr`. Returns 0 if it cannot. This allocates; nothing after it does.
+@export("donk_kit_open")
+pub fn kit_open(sr: f32) -> u64 {
+    let rate = audio.clamp_f32(sr, 22050.0, 192000.0)
+    let voices: Vec<Voice> = Vec.with_capacity(SLOTS * PER_SLOT)
+    for _ in 0..SLOTS * PER_SLOT { voices.push(Voice { p: Patch {}, sr: rate }) }
+    match std.hot.try_box_new_shared(move Kit { sr: rate, voices }) {
+        .Ok(h) => h
+        .Err(_) => 0
+    }
+}
+
+@export("donk_kit_close")
+pub fn kit_close(kit: u64) { let _ = std.hot.try_box_drop<Kit>(kit) }
+
+@budget(max_heap_allocs: 0)
+priv fn Kit.strike(mut e: Kit, slot: u64, p: Patch, vel: f32, gain: f32, seed: u64) {
+    let first = slot * PER_SLOT
+    for i in first..first + PER_SLOT { e.voices[i].choking = true }
+    let at = first + e.next[slot]
+    e.voices[at] = Voice.strike(p, e.sr, vel, seed)
+    e.gains[at] = gain
+    e.next[slot] = (e.next[slot] + 1) % PER_SLOT
+}
+
+@budget(max_heap_allocs: 0)
+priv fn Kit.add(mut e: Kit, slot: u64, from: f32, to: f32, mut out: [f32]) -> u32 {
+    let live: u32 = 0
+    let slope = (to - from) / (if out.len() > 0 { out.len().to_f32() } else { 1.0 })
+    let first = slot * PER_SLOT
+    for i in first..first + PER_SLOT {
+        if !e.voices[i].active { continue }
+        live += 1
+        let g = e.gains[i]
+        for j in 0..out.len() {
+            if !e.voices[i].active { break }
+            out[j] = out[j] + e.voices[i].step() * g * (from + slope * j.to_f32())
+        }
+    }
+    live
+}
+
+/// Plays a hit on one drum. `gain` belongs to this hit alone, so an older tail keeps its own.
+/// `muts` holds a seed and an amount for each mutation, oldest first. A 0 means the kit is lost: open another.
+@export("donk_kit_strike")
+pub fn kit_strike(kit: u64, slot: u32, kind: u32, style: u32, seed: u32, note: f32, muts: [f32], knobs: [f32], vel: f32, gain: f32) -> u32 {
+    if slot.to_u64() >= SLOTS { return 0 }
+    let k = kind_of(kind)
+    let p = dial(grown(k, style, seed, note, muts), k, knobs)
+    let v = audio.clamp_f32(vel, 0.0, 1.0)
+    let .Some(e) = std.hot.try_box_take<Kit>(kit) else { return 0 }
+    e.strike(slot.to_u64(), p, v, gain, seed.to_u64())
+    let _ = std.hot.try_box_put<Kit>(kit, move e)
+    1
+}
+
+/// Adds the next samples of one drum into `out`, moving its level from `from` to `to` on the way.
+/// Returns how many of its hits were ringing.
+@export("donk_kit_render")
+pub fn kit_render(kit: u64, slot: u32, from: f32, to: f32, mut out: [f32]) -> u32 {
+    if slot.to_u64() >= SLOTS { return 0 }
+    let .Some(e) = std.hot.try_box_take<Kit>(kit) else { return 0 }
+    let live = e.add(slot.to_u64(), from, to, mut out)
+    let _ = std.hot.try_box_put<Kit>(kit, move e)
+    live
+}
+
+/// Fades everything out within a few ms.
+@export("donk_kit_quiet")
+pub fn kit_quiet(kit: u64) {
+    let .Some(e) = std.hot.try_box_take<Kit>(kit) else { return }
+    for i in 0..e.voices.len() { e.voices[i].choking = true }
+    let _ = std.hot.try_box_put<Kit>(kit, move e)
+}
+
+test "a drum in the kit sounds exactly like the hit by itself, and leaves the others ringing" {
+    let whole: Vec<f32> = Vec.filled(20000, 0.0)
+    let muts: [f32; 4] = [7.0, 0.6, 9.0, 0.3]
+    let _ = grown_hit(3u32, 5u32, 117u32, 53.0, muts, [], 44100.0, 0.8, mut whole)
+    let h = kit_open(44100.0)
+    assert h != 0
+    assert kit_strike(h, 3u32, 3u32, 5u32, 117u32, 53.0, muts, [], 0.8, 1.0) == 1u32
+    assert kit_strike(h, 5u32, 4u32, 1u32, 5u32, 53.0, [], [], 1.0, 0.5) == 1u32
+    let got: Vec<f32> = Vec.filled(20000, 0.0)
+    let other: Vec<f32> = Vec.filled(20000, 0.0)
+    assert kit_render(h, 3u32, 1.0, 1.0, mut got) == 1u32
+    assert kit_render(h, 5u32, 1.0, 1.0, mut other) == 1u32
+    for i in 0..20000 { assert got[i] == whole[i] }
+    let _ = kit_strike(h, 5u32, 4u32, 1u32, 5u32, 53.0, [], [], 1.0, 0.5)
+    assert kit_render(h, 5u32, 1.0, 1.0, mut other) == 2u32
+    assert kit_render(h, 5u32, 1.0, 1.0, mut other) == 1u32
+    assert kit_render(h, 7u32, 1.0, 1.0, mut other) == 0u32
+    kit_quiet(h)
+    let _ = kit_render(h, 5u32, 1.0, 1.0, mut other)
+    assert kit_render(h, 5u32, 1.0, 1.0, mut other) == 0u32
+    kit_close(h)
+}
+
+test "mutations stack, and one alone is the mutation it always was" {
+    let a: Vec<f32> = Vec.filled(44100 * 4, 0.0)
+    let b: Vec<f32> = Vec.filled(44100 * 4, 0.0)
+    for kind in 0..7 {
+        let one: [f32; 2] = [11.0, 0.6]
+        let two: [f32; 4] = [11.0, 0.6, 12.0, 0.6]
+        let n = hit(kind.to_u32(), 1u32, 9u32, 41.0, 11u32, 0.6, [], 44100.0, 1.0, mut a).to_u64()
+        assert grown_hit(kind.to_u32(), 1u32, 9u32, 41.0, one, [], 44100.0, 1.0, mut b).to_u64() == n
+        for i in 0..n { assert a[i] == b[i] }
+        let m = grown_hit(kind.to_u32(), 1u32, 9u32, 41.0, two, [], 44100.0, 1.0, mut b).to_u64()
+        let same = m == n
+        if same { for i in 0..n { if a[i] != b[i] { same = false } } }
+        assert !same
+    }
+}
+
+test "forty mutations in a row stay finite and stop" {
+    let out: Vec<f32> = Vec.filled(44100 * 20, 0.0)
+    for kind in 0..7 {
+        let muts: [f32; 80] = [1.0; 80]
+        for i in 0..40 { muts[i * 2] = (i * 31 + 5).to_f32() }
+        let n = grown_hit(kind.to_u32(), 0u32, 3u32, 53.0, muts, [], 44100.0, 1.0, mut out).to_u64()
+        assert n > 0
+        assert n < out.len()
+        for i in 0..n { assert std.f32.is_finite(out[i]) && out[i].abs() < 6.0 }
+    }
+}
+
 test "blocks of any size add up to the same hit" {
     let whole: Vec<f32> = Vec.filled(20000, 0.0)
     let _ = hit(3u32, 5u32, 117u32, 53.0, 0u32, 0.0, [], 44100.0, 0.8, mut whole)
