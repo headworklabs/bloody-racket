@@ -1,0 +1,151 @@
+/// The eight knobs. Each shows where the sound really is, and moving one changes the sound to match.
+namespace donk
+
+/// Tune, Drop, Speed, Clang, Bite, Ring, Dirt, Decay.
+pub const KNOBS: u64 = 8
+
+/// Shortest and longest length to -20 dB for each type, in ms.
+priv fn lengths(kind: Kind) -> (f32, f32) {
+    match kind {
+        .Donk => (25.0, 600.0)
+        .Tom => (50.0, 1400.0)
+        .Perc => (8.0, 700.0)
+        .Snare => (12.0, 500.0)
+        .Metal => (15.0, 3000.0)
+        .Hat => (6.0, 900.0)
+        .Kick => (50.0, 1200.0)
+    }
+}
+
+/// Widest bend, down and up, in semitones.
+priv fn bends(kind: Kind) -> (f32, f32) {
+    match kind { .Perc | .Hat | .Donk => (-24.0, 72.0), .Kick => (0.0, 72.0), _ => (-12.0, 48.0) }
+}
+
+priv fn to_exp(v: f32, lo: f32, hi: f32) -> f32 {
+    if v <= lo { 0.0 } else { audio.clamp_f32(std.f32.log2(v / lo) / std.f32.log2(hi / lo), 0.0, 1.0) }
+}
+
+priv fn from_exp(pos: f32, lo: f32, hi: f32) -> f32 { lo * audio.fast_exp2(pos * std.f32.log2(hi / lo)) }
+
+priv fn bend_st(p: Patch) -> f32 { p.snap_st + p.drop_st }
+
+/// How long the bend takes: midway between its two stages, by ear.
+priv fn bend_ms(p: Patch) -> f32 { std.f32.sqrt(p.snap_ms * p.drop_ms) }
+
+priv fn ring_amount(p: Patch) -> f32 {
+    let top = p.ring_mix
+    if p.comb_mix > top { top = p.comb_mix }
+    if p.peak_mix > top { top = p.peak_mix }
+    if p.m_amt > top { top = p.m_amt }
+    if p.phase_mix / 0.55 > top { top = p.phase_mix / 0.55 }
+    top
+}
+
+pub fn length_ms(p: Patch) -> f32 { p.hold_ms + 2.3026 * p.decay_ms }
+
+/// Where each knob sits for this patch, 0 to 1.
+pub fn positions(p: Patch, kind: Kind) -> [f32; 8] {
+    let (short, long) = lengths(kind)
+    let (down, up) = bends(kind)
+    [
+        0.5,
+        audio.clamp_f32((bend_st(p) - down) / (up - down), 0.0, 1.0),
+        1.0 - to_exp(bend_ms(p), 0.8, 160.0),
+        to_exp(p.tone_amt + p.clang_amt, 0.03, 5.0),
+        std.f32.sqrt(audio.clamp_f32(p.noise_amt / 4.0, 0.0, 1.0)),
+        audio.clamp_f32(ring_amount(p), 0.0, 1.0),
+        to_exp(p.drive, 0.8, 24.0),
+        to_exp(length_ms(p), short, long),
+    ]
+}
+
+/// Moves the sound to the given knob positions. A knob left where `positions` put it changes nothing.
+pub fn dial(p: Patch, kind: Kind, k: [f32]) -> Patch {
+    if k.len() < KNOBS { return p }
+    let at = positions(p, kind)
+    let moved: [bool; 8] = [false; 8]
+    let to: [f32; 8] = at
+    for i in 0..KNOBS {
+        let v = audio.clamp_f32(k[i], 0.0, 1.0)
+        if (v - at[i]).abs() > 0.0004 {
+            moved[i] = true
+            to[i] = v
+        }
+    }
+    let q = p
+    if moved[0] {
+        // Tune snaps to semitones, an octave each way.
+        let x = audio.fast_exp2(std.f32.floor((to[0] * 2.0 - 1.0) * 12.0 + 0.5) / 12.0)
+        q.hz = p.hz * x
+        q.comb_hz = p.comb_hz * x
+        q.peak_hz = p.peak_hz * x
+        q.m_hz = p.m_hz * x
+    }
+    if moved[1] {
+        let (down, up) = bends(kind)
+        let want = down + (up - down) * to[1]
+        let now = bend_st(p)
+        if now.abs() >= 1.0 {
+            q.snap_st = p.snap_st * want / now
+            q.drop_st = p.drop_st * want / now
+        } else {
+            q.snap_st = want - p.drop_st
+        }
+    }
+    if moved[2] {
+        let x = from_exp(1.0 - to[2], 0.8, 160.0) / bend_ms(p)
+        q.snap_ms = p.snap_ms * x
+        q.drop_ms = p.drop_ms * x
+        q.slide_ms = p.slide_ms * x
+    }
+    if moved[3] {
+        let x = from_exp(to[3], 0.03, 5.0) / audio.clamp_f32(p.tone_amt + p.clang_amt, 0.03, 100.0)
+        q.tone_amt = p.tone_amt * x
+        q.clang_amt = p.clang_amt * x
+        q.clang_ms = p.clang_ms * audio.clamp_f32(std.f32.sqrt(x), 0.4, 3.0)
+    }
+    if moved[4] {
+        q.noise_amt = 4.0 * to[4] * to[4]
+        q.air_amt = p.air_amt * q.noise_amt / (if p.noise_amt > 0.02 { p.noise_amt } else { 0.02 })
+        q.click = audio.clamp_f32(p.click + (to[4] - at[4]) * 0.3, 0.0, 0.25)
+    }
+    if moved[5] {
+        let now = ring_amount(p)
+        if now > 0.02 {
+            let x = to[5] / now
+            q.ring_mix = p.ring_mix * x
+            q.comb_mix = p.comb_mix * x
+            q.peak_mix = p.peak_mix * x
+            q.phase_mix = p.phase_mix * x
+            q.m_amt = p.m_amt * x
+        } else {
+            q.comb_mix = to[5]
+            q.ring_mix = to[5] * 0.6
+        }
+    }
+    if moved[6] {
+        q.drive = from_exp(to[6], 0.8, 24.0)
+        // The top quarter starts folding and crushing as well.
+        let extra = more(to[6] - (if at[6] > 0.75 { at[6] } else { 0.75 })) * 4.0
+        q.fold = audio.clamp_f32(p.fold + extra * 0.6, 0.0, 1.0)
+        q.crush = p.crush + extra * 4.0
+    }
+    if moved[7] {
+        let (short, long) = lengths(kind)
+        let x = from_exp(to[7], short, long) / length_ms(p)
+        q.hold_ms = p.hold_ms * x
+        q.decay_ms = p.decay_ms * x
+        q.noise_ms = p.noise_ms * audio.clamp_f32(std.f32.sqrt(x), 0.2, 4.0)
+        q.m_ms = p.m_ms * x
+        q.air_ms = p.air_ms * x
+        q.body_ms = p.body_ms * x
+    }
+    q
+}
+
+/// What the page prints beside each knob: note offset, semitones, ms, then percentages, and length in ms.
+pub fn readout(p: Patch, kind: Kind, tuned: f32) -> [f32; 8] {
+    let at = positions(p, kind)
+    [std.f32.floor((tuned * 2.0 - 1.0) * 12.0 + 0.5), bend_st(p), bend_ms(p), at[3] * 100.0, at[4] * 100.0, at[5] * 100.0, at[6] * 100.0, length_ms(p)]
+}

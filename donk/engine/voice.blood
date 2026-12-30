@@ -1,0 +1,328 @@
+/// The Donk voice: one hit, mono, with everything that can alias running at 8x the sample rate.
+namespace donk
+
+const OVER: u64 = 8
+const COMB_MAX: u64 = 16384
+
+pub struct Voice {
+    p: Patch
+    sr: f32
+    active: bool = false
+    choking: bool = false
+    t: u64 = 0
+    // Phases are f64 so a long tail stays in tune.
+    ph_a: f64 = 0.0
+    ph_b: f64 = 0.0
+    ph_tone: f64 = 0.0
+    ph_clang: f64 = 0.0
+    ph_ring: f64 = 0.0
+    snap: f32 = 1.0
+    drop: f32 = 1.0
+    tone: f32 = 1.0
+    clang: f32 = 1.0
+    noise: f32 = 1.0
+    amp: f32 = 1.0
+    c_snap: f32 = 0.0
+    c_drop: f32 = 0.0
+    c_tone: f32 = 0.0
+    c_clang: f32 = 0.0
+    c_noise: f32 = 0.0
+    c_amp: f32 = 0.0
+    fb: f32 = 0.0
+    rng: u64 = 1
+    bp: audio.CytomicSvf = audio.CytomicSvf {}
+    hp1: audio.CytomicSvf = audio.CytomicSvf {}
+    hp2: audio.CytomicSvf = audio.CytomicSvf {}
+    d1: audio.HalfbandPoly = audio.HalfbandPoly {}
+    d2: audio.HalfbandPoly = audio.HalfbandPoly {}
+    d3: audio.HalfbandPoly = audio.HalfbandPoly {}
+    ring_w: u64 = 0
+    comb_lp: f32 = 0.0
+    held: f32 = 0.0
+    held_n: f32 = 0.0
+    fade: f32 = 1.0
+    vel: f32 = 1.0
+    comb: [f32; 16384] = [0.0; 16384]
+    ph_bank: [f64; 6] = [0.0, 0.31, 0.67, 0.13, 0.83, 0.49]
+    slide: f32 = 1.0
+    c_slide: f32 = 0.0
+    peak: audio.CytomicSvf = audio.CytomicSvf {}
+    ap: [f32; 6] = [0.0; 6]
+    ap_fb: f32 = 0.0
+    m1: audio.CytomicSvf = audio.CytomicSvf {}
+    m2: audio.CytomicSvf = audio.CytomicSvf {}
+    m3: audio.CytomicSvf = audio.CytomicSvf {}
+    wires: audio.CytomicSvf = audio.CytomicSvf {}
+    air: f32 = 1.0
+    c_air: f32 = 0.0
+    body: f32 = 1.0
+    c_body: f32 = 1.0
+}
+
+/// Per-sample decay multiplier.
+priv fn keep(ms: f32, sr: f32) -> f32 { 1.0 - audio.tau_ms_coeff(ms, sr) }
+
+/// The Q that makes a band-pass at `hz` fall 20 dB in `ms`.
+priv fn ring_q(hz: f32, ms: f32) -> f32 { audio.clamp_f32(audio.PI_F32 * hz * ms * 0.001 / 2.3026, 1.0, 180.0) }
+
+/// Builds a voice already struck. `vel` 0..1 also opens up the FM, so harder hits are brighter.
+pub fn Voice.strike(p: Patch, sr: f32, vel: f32, seed: u64) -> Voice {
+    let open = 0.45 + 0.55 * vel
+    let q = Patch { tone_amt: p.tone_amt * open, clang_amt: p.clang_amt * open, noise_amt: p.noise_amt * open, ..p }
+    let v = Voice {
+        p: q
+        sr
+        active: true
+        ph_a: p.click.to_f64()
+        ph_b: p.click.to_f64()
+        c_snap: keep(p.snap_ms, sr)
+        c_drop: keep(p.drop_ms, sr)
+        c_tone: keep(p.tone_ms, sr)
+        c_clang: keep(p.clang_ms, sr)
+        c_noise: keep(p.noise_ms, sr)
+        c_amp: keep(p.decay_ms, sr)
+        c_slide: keep(p.slide_ms, sr)
+        c_air: keep(p.air_ms, sr)
+        c_body: if p.body_ms > 0.0 { keep(p.body_ms, sr) } else { 1.0 }
+        rng: seed ^ 0x9E37_79B9u64
+        vel: vel * vel
+    }
+    v.bp.set_params_at_sr(p.noise_hz, p.noise_q, sr)
+    if p.m_amt > 0.0 {
+        // Upper resonances die sooner, as they do in wood and skin.
+        v.m1.set_params_at_sr(p.m_hz, ring_q(p.m_hz, p.m_ms), sr)
+        v.m2.set_params_at_sr(p.m_hz * p.m_r2, ring_q(p.m_hz * p.m_r2, p.m_ms * 0.8), sr)
+        v.m3.set_params_at_sr(p.m_hz * p.m_r3, ring_q(p.m_hz * p.m_r3, p.m_ms * 0.6), sr)
+    }
+    v.wires.set_params_at_sr(p.air_hz, 0.6, sr)
+    v.hp1.set_params_at_sr(p.hp_hz, 0.541, sr)
+    v.hp2.set_params_at_sr(p.hp_hz, 1.307, sr)
+    v
+}
+
+@inline
+priv fn turnover(ph: f64, inc: f64) -> f64 {
+    let x = ph + inc
+    if x >= 1.0 { x - std.f64.floor(x) } else { x }
+}
+
+@inline
+priv fn shape(x: f32, square: f32) -> f32 {
+    if square <= 0.0 { x } else { x + (audio.tanh7(x * 5.0) - x) * square }
+}
+
+pub fn Voice.step(mut v: Voice) -> f32 {
+    if !v.active { return 0.0 }
+    let p = v.p
+    let bend = audio.fast_exp2((p.snap_st * v.snap + p.drop_st * v.drop) / 12.0)
+    let over_sr = v.sr.to_f64() * OVER.to_f64()
+    // Nothing may swing past the audible range before filtering.
+    let hz = audio.clamp_f32(p.hz * bend, 5.0, 16000.0).to_f64()
+    let inc = hz / over_sr
+    let i_b = inc * p.second_ratio.to_f64()
+    let i_tone = inc * p.tone_ratio.to_f64()
+    let i_clang = inc * p.clang_ratio.to_f64()
+    // The ring oscillator ignores the pitch drop: that clash is the point of it.
+    let i_ring = p.hz.to_f64() * p.ring_ratio.to_f64() / over_sr
+    let tone_idx = p.tone_amt * (p.tone_hold + (1.0 - p.tone_hold) * v.tone)
+    let clang_idx = p.clang_amt * v.clang
+    let white = audio.rng_bipolar(mut v.rng)
+    let n = v.bp.step(audio.SvfMode.BandPass, white) * p.noise_amt * v.noise * 1.6
+    if p.m_amt > 0.0 {
+        let hit = white * v.noise + (if v.t == 0 { p.strike } else { 0.0 })
+        let r1 = v.m1.step(audio.SvfMode.BandPass, hit) * v.m1.k
+        let r2 = v.m2.step(audio.SvfMode.BandPass, hit) * v.m2.k
+        let r3 = v.m3.step(audio.SvfMode.BandPass, hit) * v.m3.k
+        n += (r1 + r2 * 0.75 + r3 * 0.55) * p.m_amt * 24.0
+    }
+    if p.air_amt > 0.0 {
+        n += v.wires.step(audio.SvfMode.BandPass, audio.rng_bipolar(mut v.rng)) * p.air_amt * v.air
+        v.air = v.air * v.c_air
+    }
+    let comb_len = over_sr.to_f32() / audio.clamp_f32(p.comb_hz, 60.0, 12000.0)
+    let comb_i = comb_len.to_u64()
+    let comb_f = comb_len - comb_i.to_f32()
+    let bias: f32 = 0.18
+    let floor = audio.tanh7(bias)
+    let trim = 1.0 / audio.tanh7(0.35 + p.drive * 0.75)
+    let out: [f32; 8] = [0.0; 8]
+    let classic: [f64; 6] = [1.0, 1.3420, 1.2312, 1.6532, 1.9523, 2.1523]
+    let stacked: [f64; 6] = [2.0, 2.9966, 4.0, 5.9932, 8.0, 11.9864]
+    let bank_inc: [f64; 6] = [0.0; 6]
+    if p.bank > 0.0 {
+        for j in 0..6 {
+            let r = if p.bank_tuned > 0.5 { stacked[j] } else { classic[j] }
+            bank_inc[j] = p.hz.to_f64() * r / over_sr
+        }
+    }
+    for i in 0..OVER {
+        let clang = audio.fast_sin01(v.ph_clang.to_f32()) * clang_idx
+        let tone = audio.fast_sin01(v.ph_tone.to_f32() + v.fb * p.feedback + clang * 0.35)
+        v.fb = 0.5 * (v.fb + tone)
+        let bent = tone * tone_idx + clang * 0.65
+        let a = shape(audio.fast_sin01(v.ph_a.to_f32() + bent), p.square)
+        let b = if p.second_mix > 0.0 { shape(audio.fast_sin01(v.ph_b.to_f32() + bent), p.square) } else { 0.0 }
+        let x = a * (1.0 - p.second_mix) + b * p.second_mix
+        if p.bank > 0.0 {
+            let sum: f32 = 0.0
+            for j in 0..6 {
+                sum += if v.ph_bank[j] < 0.5 { 0.3 } else { -0.3 }
+                v.ph_bank[j] = turnover(v.ph_bank[j], bank_inc[j])
+            }
+            x = x + (sum - x) * p.bank
+        }
+        x = x * p.body * v.body + n
+        if p.ring_mix > 0.0 {
+            let r = audio.fast_sin01(v.ph_ring.to_f32())
+            x = x * (1.0 - p.ring_mix + p.ring_mix * r * 1.4)
+        }
+        if p.comb_mix > 0.0 {
+            let at = (v.ring_w + COMB_MAX - comb_i) & (COMB_MAX - 1)
+            let older = (at + COMB_MAX - 1) & (COMB_MAX - 1)
+            let d = v.comb[at] + (v.comb[older] - v.comb[at]) * comb_f
+            v.comb_lp = v.comb_lp + 0.35 * (d - v.comb_lp)
+            v.comb[v.ring_w] = audio.denorm_guard(x * 0.4 + v.comb_lp * p.comb_fb)
+            v.ring_w = (v.ring_w + 1) & (COMB_MAX - 1)
+            x = x * (1.0 - p.comb_mix * 0.6) + v.comb_lp * p.comb_mix * 1.8
+        }
+        let hot = (audio.tanh7(x * p.drive + bias) - floor) * trim
+        if p.fold > 0.0 { hot = hot + (audio.fast_sin01(x * p.drive * 0.35) - hot) * p.fold }
+        out[i] = hot
+        v.ph_a = turnover(v.ph_a, inc)
+        v.ph_b = turnover(v.ph_b, i_b)
+        v.ph_tone = turnover(v.ph_tone, i_tone)
+        v.ph_clang = turnover(v.ph_clang, i_clang)
+        v.ph_ring = turnover(v.ph_ring, i_ring)
+    }
+    let a0 = v.d1.downsample(out[0], out[1])
+    let a1 = v.d1.downsample(out[2], out[3])
+    let a2 = v.d1.downsample(out[4], out[5])
+    let a3 = v.d1.downsample(out[6], out[7])
+    let b0 = v.d2.downsample(a0, a1)
+    let b1 = v.d2.downsample(a2, a3)
+    let y = v.d3.downsample(b0, b1)
+    if p.bits > 0.0 {
+        let steps = audio.fast_exp2(p.bits)
+        y = std.f32.floor(y * steps + 0.5) / steps
+    }
+    // Crush holds samples on purpose; its grit is the only aliasing in the voice.
+    if p.crush > 1.0 {
+        v.held_n -= 1.0
+        if v.held_n <= 0.0 {
+            v.held = y
+            v.held_n += if p.crush_slide == 0.0 { p.crush } else { audio.clamp_f32(p.crush * audio.fast_exp2(p.crush_slide * (1.0 - v.slide)), 1.0, 24.0) }
+        }
+        y = v.held
+    }
+    if p.peak_mix > 0.0 {
+        // The resonance slides into tune, so a swept hat still lands in key.
+        let at = p.peak_hz * audio.fast_exp2(p.peak_slide * v.slide)
+        v.peak.set_params_at_sr(audio.clamp_f32(at, 400.0, v.sr * 0.4), p.peak_q, v.sr)
+        y = y * (1.0 - p.peak_mix) + v.peak.step(audio.SvfMode.BandPass, y) * p.peak_mix * 1.6
+    }
+    if p.phase_mix > 0.0 {
+        let at = audio.clamp_f32(p.phase_hz * audio.fast_exp2(p.phase_slide * v.slide), 200.0, v.sr * 0.4)
+        let w = audio.PI_F32 * at / v.sr
+        let g = w * (15.0 - w * w) / (15.0 - 6.0 * w * w)
+        let c = (g - 1.0) / (g + 1.0)
+        let z = y + v.ap_fb * p.phase_fb
+        for j in 0..6 {
+            let o = c * z + v.ap[j]
+            v.ap[j] = audio.denorm_guard(z - c * o)
+            z = o
+        }
+        v.ap_fb = z
+        y = y * (1.0 - p.phase_mix) + z * p.phase_mix
+    }
+    y = v.hp2.step(audio.SvfMode.HighPass, v.hp1.step(audio.SvfMode.HighPass, y))
+
+    v.snap = v.snap * v.c_snap
+    v.slide = v.slide * v.c_slide
+    v.body = v.body * v.c_body
+    v.drop = v.drop * v.c_drop
+    v.tone = v.tone * v.c_tone
+    v.clang = v.clang * v.c_clang
+    v.noise = v.noise * v.c_noise
+    let ms = v.t.to_f32() * 1000.0 / v.sr
+    if p.bursts > 1.0 {
+        // A clap is a few fast claps, then the room.
+        let gap = (v.sr * p.gap_ms * 0.001).to_u64()
+        let which = v.t / gap
+        if which > 0 && which < p.bursts.to_u64() && v.t % gap == 0 {
+            v.noise = 1.0
+            v.clang = 1.0
+            if p.stutter { v.amp = 1.0 }
+            if p.air_amt > 0.0 { v.air = 1.0 }
+        }
+    }
+    // Volume comes after the dirt, so drive can never smear the tail.
+    let out_y = y * v.amp * v.fade * v.vel
+    if ms > p.hold_ms { v.amp = v.amp * v.c_amp }
+    if v.amp < 0.001 && !(p.stutter && v.t < (v.sr * p.gap_ms * 0.001 * p.bursts).to_u64()) { v.fade -= 1000.0 / (v.sr * 4.0) }
+    if v.choking { v.fade -= 1000.0 / (v.sr * 3.0) }
+    v.t += 1
+    if v.fade <= 0.0 { v.active = false }
+    out_y
+}
+
+/// Renders one hit into `out` and returns its length in samples.
+@budget(max_heap_allocs: 0)
+pub fn render(p: Patch, sr: f32, vel: f32, seed: u64, mut out: [f32]) -> u64 {
+    let v = Voice.strike(p, sr, vel, seed)
+    let n: u64 = 0
+    while v.active && n < out.len() {
+        out[n] = v.step()
+        n += 1
+    }
+    n
+}
+
+/// Scales a finished hit so its peak is `peak`.
+pub fn level(mut out: [f32], peak: f32) {
+    let top: f32 = 0.0
+    for i in 0..out.len() { if out[i].abs() > top { top = out[i].abs() } }
+    if top > 0.0 { for i in 0..out.len() { out[i] = out[i] * peak / top } }
+}
+
+/// Rolled, then mutated. `style` past the last one means the type's free roll.
+priv fn made(kind: Kind, style: u32, seed: u32, note: f32, mut_seed: u32, mut_amt: f32) -> Patch {
+    let p = if style < 9u32 { styled(kind, style, seed, note) } else { roll(kind, seed, note) }
+    if mut_amt > 0.0 { mutate(p, mut_seed, audio.clamp_f32(mut_amt, 0.0, 1.0)) } else { p }
+}
+
+/// The whole synth behind one C call. No knobs, or knobs where `donk_knobs` puts them, plays the roll itself.
+@export("donk_hit")
+pub fn hit(kind: u32, style: u32, seed: u32, note: f32, mut_seed: u32, mut_amt: f32, knobs: [f32], sr: f32, vel: f32, mut out: [f32]) -> u32 {
+    let k = kind_of(kind)
+    let p = dial(made(k, style, seed, note, mut_seed, mut_amt), k, knobs)
+    let rate = audio.clamp_f32(sr, 22050.0, 96000.0)
+    render(p, rate, audio.clamp_f32(vel, 0.0, 1.0), seed.to_u64(), mut out).to_u32()
+}
+
+/// Fills `out` with the eight knob positions a sound has by itself, then what to print for `knobs`.
+/// `old` holds offsets saved by the first prototype, or nothing.
+@export("donk_knobs")
+pub fn knobs_of(kind: u32, style: u32, seed: u32, note: f32, mut_seed: u32, mut_amt: f32, knobs: [f32], old: [f32], mut out: [f32]) -> u32 {
+    if out.len() < 16 { return 0u32 }
+    let k = kind_of(kind)
+    let p = made(k, style, seed, note, mut_seed, mut_amt)
+    let shown = if old.len() == KNOBS { turn(p, old) } else { dial(p, k, knobs) }
+    let at = if old.len() == KNOBS { positions(shown, k) } else { positions(p, k) }
+    if old.len() == KNOBS { at[0] = old[0] }
+    let say = readout(shown, k, if knobs.len() == KNOBS { knobs[0] } else { at[0] })
+    for i in 0..KNOBS {
+        out[i] = at[i]
+        out[KNOBS + i] = say[i]
+    }
+    // The lowest resonance, when that is what carries the note.
+    if out.len() > 16 { out[16] = if shown.m_amt > 0.0 { shown.m_hz } else { 0.0 } }
+    16u32
+}
+
+/// Which kind of tonal snare a seed gives: 0 pitched-up, 1 rim, 2 EQ'd clap, 3 resonator, 4 knock, 5 two-tone.
+/// It repeats the first draw the Tonal style makes.
+@export("donk_tonal_kind")
+pub fn tonal_kind(seed: u32) -> u32 {
+    let s: u64 = audio.hash_event_seed(0x57E1u64, seed, 100u32 + 3u32 * 8u32 + 5u32)
+    pick(mut s, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]).to_u32()
+}

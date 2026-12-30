@@ -1,0 +1,12 @@
+.blood/
+build/
+donk/engine/*.exe
+donk/engine/*.so
+donk/engine/*.dll
+donk/engine/*.lib
+donk/engine/*.pdb
+donk/engine/donk.h
+donk/engine/donk.wasm
+donk/prototype/index.html
+__pycache__/
+lab/*.png

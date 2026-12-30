@@ -1,0 +1,7 @@
+Package {
+    name: "donk"
+    version: "0.1.0"
+    entry: "donk.main"
+    deps: [Dep { name: "audio", source: .Blood }]
+    ffi: Ffi { symbols: ["donk_*"] }
+}

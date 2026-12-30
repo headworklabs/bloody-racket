@@ -1,0 +1,327 @@
+/// Named styles for every type except hats, whose styles live in `roll`.
+namespace donk
+
+/// Rolls inside one style. Styles run 0 to 4 in the order of the table in the README.
+pub fn styled(kind: Kind, style: u32, seed: u32, note: f32) -> Patch {
+    let row: u32 = match kind { .Donk => 0u32, .Tom => 1u32, .Perc => 2u32, .Snare => 3u32, .Metal => 4u32, .Hat => 5u32, .Kick => 6u32 }
+    let s: u64 = audio.hash_event_seed(0x57E1u64, seed, 100u32 + row * 8u32 + style)
+    let hz = note_hz(note)
+    let sour: [f32; 8] = [1.41, 2.76, 3.53, 5.19, 5.43, 7.07, 8.93, 11.3]
+    let gaps: [f32; 5] = [1.4983, 1.1892, 1.3348, 2.0, 1.7818]
+    match kind {
+        .Kick => kick(mut s, style, hz)
+        .Donk => donk_style(mut s, style, hz, sour)
+        .Tom => tom(mut s, style, hz, sour, gaps)
+        .Perc => if style == 5u32 { snare(mut s, 0u32, hz, sour, gaps) } else { perc(mut s, style, hz, sour, gaps) }
+        .Snare => if style == 5u32 { tonal(mut s, hz) } else { snare(mut s, style, hz, sour, gaps) }
+        .Metal => metal(mut s, style, hz, sour)
+        .Hat => roll(kind, seed, note)
+    }
+}
+
+/// Sub, Punch, Electro, Hard, Broken.
+priv fn kick(mut s: u64, style: u32, hz: f32) -> Patch {
+    let base = Patch {
+        hz
+        snap_st: between(mut s, 22.0, 36.0)
+        snap_ms: between_exp(mut s, 2.5, 6.0)
+        drop_st: between(mut s, 7.0, 15.0)
+        drop_ms: between_exp(mut s, 18.0, 38.0)
+        tone_ratio: pick(mut s, [1.0, 2.0, 2.0, 3.0])
+        tone_amt: between(mut s, 0.08, 0.25)
+        tone_ms: between_exp(mut s, 8.0, 25.0)
+        tone_hold: 0.03
+        clang_ratio: pick(mut s, [3.53, 5.19, 7.07, 8.93])
+        clang_amt: between(mut s, 0.15, 0.5)
+        clang_ms: between_exp(mut s, 1.0, 4.0)
+        noise_amt: between(mut s, 0.05, 0.25)
+        noise_ms: between_exp(mut s, 1.0, 4.0)
+        noise_hz: between_exp(mut s, 2500.0, 8000.0)
+        comb_hz: hz * 4.0
+        drive: between_exp(mut s, 1.4, 3.5)
+        hp_hz: 22.0
+        hold_ms: between(mut s, 45.0, 90.0)
+        decay_ms: between_exp(mut s, 45.0, 85.0)
+        click: between(mut s, 0.02, 0.12)
+    }
+    if style == 0u32 {
+        Patch { tone_amt: between(mut s, 0.0, 0.06), clang_amt: between(mut s, 0.02, 0.12), noise_amt: between(mut s, 0.0, 0.05), snap_st: between(mut s, 14.0, 24.0), drive: between(mut s, 0.9, 1.5), hold_ms: between(mut s, 70.0, 130.0), decay_ms: between_exp(mut s, 80.0, 170.0), click: 0.0, ..base }
+    } else if style == 1u32 {
+        Patch { snap_st: between(mut s, 28.0, 42.0), drop_ms: between_exp(mut s, 14.0, 26.0), clang_amt: between(mut s, 0.3, 0.8), ..base }
+    } else if style == 2u32 {
+        // Long 808 body with a clicky, slightly metallic front.
+        Patch { snap_st: between(mut s, 10.0, 20.0), drop_st: between(mut s, 2.0, 6.0), drop_ms: between_exp(mut s, 30.0, 70.0), clang_amt: between(mut s, 0.2, 0.6), hold_ms: between(mut s, 90.0, 180.0), decay_ms: between_exp(mut s, 120.0, 260.0), drive: between_exp(mut s, 1.2, 2.6), ..base }
+    } else if style == 3u32 {
+        Patch { drive: between_exp(mut s, 7.0, 20.0), tone_amt: between(mut s, 0.2, 0.55), tone_hold: between(mut s, 0.05, 0.2), noise_amt: between(mut s, 0.2, 0.6), noise_ms: between_exp(mut s, 4.0, 18.0), hold_ms: between(mut s, 80.0, 140.0), ..base }
+    } else {
+        Patch { drive: between_exp(mut s, 3.0, 9.0), fold: between(mut s, 0.25, 0.7), crush: between_exp(mut s, 1.5, 5.0), crush_slide: between(mut s, -1.0, 1.0), bits: if chance(mut s, 0.5) { between(mut s, 3.5, 6.0) } else { 0.0 }, ring_ratio: pick(mut s, [2.76, 5.19, 7.07]), ring_mix: between(mut s, 0.0, 0.35), clang_amt: between(mut s, 0.4, 1.0), clang_ms: between_exp(mut s, 4.0, 18.0), ..base }
+    }
+}
+
+/// Bounce, Hollow, Rubber, Metallic, Dirty.
+priv fn donk_style(mut s: u64, style: u32, hz: f32, sour: [f32]) -> Patch {
+    let base = Patch {
+        hz
+        snap_st: between(mut s, 10.0, 26.0)
+        snap_ms: between_exp(mut s, 1.5, 5.0)
+        drop_st: between(mut s, 0.0, 6.0)
+        drop_ms: between_exp(mut s, 14.0, 40.0)
+        tone_ratio: pick(mut s, [1.0, 2.0, 3.0])
+        tone_amt: between(mut s, 0.3, 0.7)
+        tone_ms: between_exp(mut s, 14.0, 45.0)
+        tone_hold: between(mut s, 0.05, 0.15)
+        clang_ratio: pick(mut s, sour)
+        clang_amt: between(mut s, 0.15, 0.6)
+        clang_ms: between_exp(mut s, 1.5, 7.0)
+        noise_amt: between(mut s, 0.0, 0.15)
+        noise_ms: 2.0
+        noise_hz: between_exp(mut s, 1800.0, 7000.0)
+        comb_hz: hz * 2.0
+        comb_fb: 0.75
+        drive: between_exp(mut s, 1.1, 3.0)
+        hold_ms: between(mut s, 15.0, 50.0)
+        decay_ms: between_exp(mut s, 28.0, 70.0)
+        click: between(mut s, 0.0, 0.15)
+    }
+    if style == 0u32 {
+        Patch { snap_st: between(mut s, 19.0, 34.0), tone_ratio: pick(mut s, [2.0, 2.0, 1.0]), tone_amt: between(mut s, 0.45, 0.85), tone_ms: between_exp(mut s, 12.0, 28.0), hold_ms: between(mut s, 25.0, 55.0), ..base }
+    } else if style == 1u32 {
+        // Even ratios leave only odd harmonics: the hollow, woody tube sound.
+        Patch { tone_ratio: pick(mut s, [2.0, 4.0]), tone_amt: between(mut s, 0.2, 0.4), tone_hold: between(mut s, 0.4, 0.8), clang_amt: between(mut s, 0.05, 0.25), comb_mix: between(mut s, 0.25, 0.5), comb_fb: between(mut s, 0.75, 0.88), drive: between(mut s, 1.0, 1.8), ..base }
+    } else if style == 2u32 {
+        Patch { snap_st: between(mut s, -9.0, 5.0), snap_ms: between_exp(mut s, 6.0, 16.0), drop_st: between(mut s, 7.0, 19.0), drop_ms: between_exp(mut s, 35.0, 90.0), tone_ratio: pick(mut s, [1.0, 1.5, 0.5]), tone_ms: between_exp(mut s, 35.0, 90.0), clang_amt: between(mut s, 0.02, 0.2), hold_ms: between(mut s, 40.0, 80.0), ..base }
+    } else if style == 3u32 {
+        Patch { tone_ratio: pick(mut s, sour), tone_amt: between(mut s, 0.25, 0.6), tone_ms: between_exp(mut s, 25.0, 80.0), clang_amt: between(mut s, 0.4, 1.0), clang_ms: between_exp(mut s, 6.0, 25.0), ring_ratio: pick(mut s, sour), ring_mix: between(mut s, 0.1, 0.45), comb_mix: between(mut s, 0.1, 0.35), ..base }
+    } else {
+        Patch { drive: between_exp(mut s, 5.0, 14.0), fold: between(mut s, 0.1, 0.5), feedback: between(mut s, 0.1, 0.35), tone_hold: between(mut s, 0.1, 0.4), crush: if chance(mut s, 0.4) { between(mut s, 1.5, 3.5) } else { 1.0 }, ..base }
+    }
+}
+
+/// Simmons, Deep, Ring-mod, Noisy, Tuned pair.
+priv fn tom(mut s: u64, style: u32, hz: f32, sour: [f32], gaps: [f32]) -> Patch {
+    let base = Patch {
+        hz
+        snap_st: between(mut s, 3.0, 12.0)
+        snap_ms: between_exp(mut s, 2.0, 6.0)
+        drop_st: between(mut s, 5.0, 14.0)
+        drop_ms: between_exp(mut s, 35.0, 100.0)
+        tone_ratio: pick(mut s, sour)
+        tone_amt: between(mut s, 0.08, 0.3)
+        tone_ms: between_exp(mut s, 10.0, 45.0)
+        tone_hold: 0.02
+        clang_ratio: pick(mut s, sour)
+        clang_amt: between(mut s, 0.1, 0.4)
+        clang_ms: between_exp(mut s, 2.0, 9.0)
+        noise_amt: between(mut s, 0.05, 0.25)
+        noise_ms: between_exp(mut s, 3.0, 15.0)
+        noise_hz: between_exp(mut s, 900.0, 4500.0)
+        comb_hz: hz * 3.0
+        drive: between_exp(mut s, 1.2, 4.0)
+        hold_ms: between(mut s, 5.0, 35.0)
+        decay_ms: between_exp(mut s, 60.0, 150.0)
+    }
+    if style == 0u32 {
+        Patch { drop_st: between(mut s, 14.0, 28.0), drop_ms: between_exp(mut s, 60.0, 150.0), tone_amt: between(mut s, 0.0, 0.12), noise_amt: between(mut s, 0.3, 0.8), noise_ms: between_exp(mut s, 20.0, 60.0), noise_hz: between_exp(mut s, 700.0, 2500.0), decay_ms: between_exp(mut s, 80.0, 170.0), ..base }
+    } else if style == 1u32 {
+        Patch { hz: hz * 0.7492, snap_st: between(mut s, 8.0, 18.0), drop_st: between(mut s, 3.0, 9.0), tone_amt: between(mut s, 0.0, 0.1), noise_amt: between(mut s, 0.0, 0.1), comb_mix: 0.0, hold_ms: between(mut s, 30.0, 70.0), decay_ms: between_exp(mut s, 110.0, 230.0), ..base }
+    } else if style == 2u32 {
+        Patch { ring_ratio: pick(mut s, [1.41, 2.76, 3.53, 5.19]), ring_mix: between(mut s, 0.55, 0.95), drive: between_exp(mut s, 2.0, 7.0), ..base }
+    } else if style == 3u32 {
+        Patch { body: between(mut s, 0.45, 0.8), noise_amt: between(mut s, 0.8, 1.8), noise_ms: between_exp(mut s, 30.0, 110.0), noise_hz: between_exp(mut s, 500.0, 3000.0), noise_q: between(mut s, 0.8, 3.0), drive: between_exp(mut s, 2.0, 6.0), ..base }
+    } else {
+        Patch { second_ratio: pick(mut s, gaps), second_mix: between(mut s, 0.42, 0.55), tone_ratio: pick(mut s, [1.0, 2.0]), drop_st: between(mut s, 0.0, 5.0), clang_ms: between_exp(mut s, 1.5, 5.0), comb_mix: between(mut s, 0.0, 0.25), ..base }
+    }
+}
+
+/// Block, Ping, Zap, Ring-mod, Crushed.
+priv fn perc(mut s: u64, style: u32, hz: f32, sour: [f32], gaps: [f32]) -> Patch {
+    let base = Patch {
+        hz: hz * 2.0
+        snap_st: between(mut s, 0.0, 14.0)
+        snap_ms: between_exp(mut s, 1.0, 5.0)
+        drop_st: 0.0
+        drop_ms: between_exp(mut s, 10.0, 40.0)
+        tone_ratio: pick(mut s, sour)
+        tone_amt: between(mut s, 0.1, 0.4)
+        tone_ms: between_exp(mut s, 5.0, 30.0)
+        tone_hold: 0.05
+        clang_ratio: pick(mut s, sour)
+        clang_amt: between(mut s, 0.1, 0.6)
+        clang_ms: between_exp(mut s, 1.0, 8.0)
+        noise_amt: between(mut s, 0.0, 0.2)
+        noise_ms: between_exp(mut s, 1.0, 8.0)
+        noise_hz: between_exp(mut s, 2500.0, 9000.0)
+        comb_hz: hz * 4.0
+        comb_fb: between(mut s, 0.8, 0.93)
+        drive: between_exp(mut s, 1.0, 4.0)
+        hp_hz: 130.0
+        hold_ms: between(mut s, 1.0, 10.0)
+        decay_ms: between_exp(mut s, 14.0, 50.0)
+        click: between(mut s, 0.0, 0.2)
+    }
+    if style == 0u32 {
+        Patch { hz: hz * pick(mut s, [3.0, 4.0]), second_ratio: pick(mut s, [1.4983, 1.3348, 1.57]), second_mix: between(mut s, 0.3, 0.5), tone_amt: between(mut s, 0.03, 0.18), clang_ms: between_exp(mut s, 0.8, 2.5), decay_ms: between_exp(mut s, 9.0, 24.0), ..base }
+    } else if style == 1u32 {
+        Patch { hz: hz * 4.0, tone_ratio: pick(mut s, [1.0, 2.0, 3.0]), comb_mix: between(mut s, 0.4, 0.75), comb_fb: between(mut s, 0.93, 0.98), clang_amt: between(mut s, 0.3, 1.0), decay_ms: between_exp(mut s, 45.0, 130.0), ..base }
+    } else if style == 2u32 {
+        Patch { hz: hz * pick(mut s, [1.0, 2.0]), snap_st: between(mut s, 26.0, 52.0), snap_ms: between_exp(mut s, 6.0, 28.0), drop_st: between(mut s, 0.0, 12.0), tone_ratio: pick(mut s, [1.0, 2.0, 1.41]), clang_amt: between(mut s, 0.0, 0.3), hold_ms: between(mut s, 15.0, 50.0), ..base }
+    } else if style == 3u32 {
+        Patch { ring_ratio: pick(mut s, sour), ring_mix: between(mut s, 0.75, 1.0), second_ratio: pick(mut s, gaps), second_mix: if chance(mut s, 0.4) { 0.45 } else { 0.0 }, decay_ms: between_exp(mut s, 25.0, 80.0), ..base }
+    } else {
+        Patch { crush: between_exp(mut s, 4.0, 16.0), crush_slide: between(mut s, -1.5, 1.5), slide_ms: between_exp(mut s, 12.0, 50.0), bits: between(mut s, 2.0, 5.0), tone_amt: between(mut s, 0.3, 0.9), snap_st: between(mut s, -12.0, 24.0), drive: between_exp(mut s, 1.5, 6.0), decay_ms: between_exp(mut s, 20.0, 60.0), ..base }
+    }
+}
+
+/// Pluck (once called Garage ping, now a perc style), Rim, Clap, Noisy, Two-tone.
+priv fn snare(mut s: u64, style: u32, hz: f32, sour: [f32], gaps: [f32]) -> Patch {
+    let base = Patch {
+        hz: hz * 2.0
+        snap_st: between(mut s, 4.0, 14.0)
+        snap_ms: between_exp(mut s, 1.5, 4.0)
+        drop_st: 0.0
+        drop_ms: 15.0
+        tone_ratio: pick(mut s, [1.0, 2.0, 3.0])
+        tone_amt: between(mut s, 0.08, 0.25)
+        tone_ms: between_exp(mut s, 6.0, 20.0)
+        tone_hold: 0.03
+        clang_ratio: pick(mut s, sour)
+        clang_amt: between(mut s, 0.2, 0.7)
+        clang_ms: between_exp(mut s, 1.0, 5.0)
+        second_ratio: pick(mut s, gaps)
+        noise_amt: between(mut s, 0.6, 1.3)
+        noise_ms: between_exp(mut s, 9.0, 28.0)
+        noise_hz: between_exp(mut s, 1800.0, 6500.0)
+        noise_q: between(mut s, 0.5, 1.2)
+        ring_ratio: pick(mut s, sour)
+        comb_hz: hz * 4.0
+        comb_fb: 0.85
+        drive: between_exp(mut s, 1.3, 4.0)
+        hp_hz: between(mut s, 120.0, 190.0)
+        hold_ms: between(mut s, 5.0, 14.0)
+        decay_ms: between_exp(mut s, 16.0, 32.0)
+        click: 0.15
+    }
+    if style == 0u32 {
+        Patch { hz: hz * 4.0, comb_hz: hz * pick(mut s, [4.0, 8.0]), comb_mix: between(mut s, 0.35, 0.65), comb_fb: between(mut s, 0.9, 0.96), noise_amt: between(mut s, 0.3, 0.8), noise_hz: between_exp(mut s, 4000.0, 9000.0), hp_hz: between(mut s, 250.0, 420.0), decay_ms: between_exp(mut s, 14.0, 28.0), ..base }
+    } else if style == 1u32 {
+        Patch { hz: hz * pick(mut s, [3.0, 4.0]), second_mix: between(mut s, 0.4, 0.5), noise_amt: between(mut s, 0.1, 0.4), noise_ms: between_exp(mut s, 2.0, 7.0), clang_amt: between(mut s, 0.6, 1.2), clang_ms: between_exp(mut s, 0.8, 2.5), hp_hz: between(mut s, 280.0, 450.0), hold_ms: 2.0, decay_ms: between_exp(mut s, 8.0, 18.0), ..base }
+    } else if style == 2u32 {
+        Patch { body: between(mut s, 0.05, 0.2), bursts: pick(mut s, [3.0, 4.0, 5.0]), gap_ms: between(mut s, 7.0, 13.0), noise_amt: between(mut s, 1.4, 2.4), noise_ms: between_exp(mut s, 6.0, 14.0), noise_hz: between_exp(mut s, 1000.0, 2400.0), noise_q: between(mut s, 1.0, 2.2), tone_amt: 0.05, clang_amt: between(mut s, 0.1, 0.5), hold_ms: 42.0, decay_ms: between_exp(mut s, 20.0, 45.0), hp_hz: between(mut s, 400.0, 700.0), ..base }
+    } else if style == 3u32 {
+        Patch { body: between(mut s, 0.2, 0.45), noise_amt: between(mut s, 1.8, 3.0), noise_ms: between_exp(mut s, 30.0, 80.0), noise_q: between(mut s, 0.5, 0.9), crush: if chance(mut s, 0.4) { between(mut s, 1.5, 4.0) } else { 1.0 }, drive: between_exp(mut s, 2.0, 7.0), decay_ms: between_exp(mut s, 26.0, 50.0), ..base }
+    } else {
+        Patch { second_mix: 0.5, noise_amt: between(mut s, 0.4, 0.9), comb_mix: between(mut s, 0.1, 0.3), drop_st: between(mut s, 0.0, 3.0), decay_ms: between_exp(mut s, 20.0, 36.0), ..base }
+    }
+}
+
+/// Trash crash, Gong, Ride, Cowbell, Shimmer.
+priv fn metal(mut s: u64, style: u32, hz: f32, sour: [f32]) -> Patch {
+    let base = Patch {
+        hz: hz * pick(mut s, [3.0, 4.0, 5.0])
+        snap_st: between(mut s, 0.0, 3.0)
+        snap_ms: 3.0
+        drop_st: 0.0
+        drop_ms: 20.0
+        tone_ratio: pick(mut s, [1.41, 1.73, 2.76, 3.53])
+        tone_amt: between(mut s, 0.5, 1.2)
+        tone_ms: between_exp(mut s, 120.0, 400.0)
+        tone_hold: between(mut s, 0.3, 0.7)
+        clang_ratio: pick(mut s, [2.27, 3.17, 4.61, 5.43])
+        clang_amt: between(mut s, 0.4, 1.0)
+        clang_ms: between_exp(mut s, 40.0, 250.0)
+        feedback: between(mut s, 0.1, 0.4)
+        second_ratio: 1.73
+        second_mix: 0.5
+        square: between(mut s, 0.3, 0.9)
+        noise_amt: between(mut s, 0.3, 0.9)
+        noise_ms: between(mut s, 90.0, 220.0)
+        noise_hz: between_exp(mut s, 5000.0, 10000.0)
+        ring_ratio: pick(mut s, sour)
+        comb_hz: hz * 8.0
+        comb_fb: 0.92
+        drive: between_exp(mut s, 1.0, 3.0)
+        hp_hz: between_exp(mut s, 2200.0, 4200.0)
+        hold_ms: 4.0
+        decay_ms: between(mut s, 180.0, 330.0)
+        click: 0.25
+        gap_ms: 10.0
+    }
+    if style == 0u32 {
+        // Built on Crash 17: the clashing bank, noise, then something nasty on top.
+        Patch { bank: between(mut s, 0.4, 0.8), noise_amt: between(mut s, 0.9, 2.0), ring_mix: if chance(mut s, 0.5) { between(mut s, 0.3, 0.8) } else { 0.0 }, drive: between_exp(mut s, 2.5, 9.0), crush: if chance(mut s, 0.4) { between(mut s, 1.5, 3.5) } else { 1.0 }, crush_slide: between(mut s, -0.6, 0.6), decay_ms: between(mut s, 170.0, 360.0), ..base }
+    } else if style == 1u32 {
+        Patch { hz: hz * pick(mut s, [1.0, 1.5, 2.0]), square: 0.0, tone_ratio: pick(mut s, [1.41, 2.76, 1.19]), tone_amt: between(mut s, 0.35, 0.8), tone_ms: between_exp(mut s, 300.0, 900.0), clang_ratio: pick(mut s, [2.27, 3.53, 5.19]), clang_amt: between(mut s, 0.2, 0.6), clang_ms: between_exp(mut s, 60.0, 300.0), feedback: 0.0, noise_amt: between(mut s, 0.1, 0.4), noise_ms: 25.0, comb_hz: hz * 4.0, comb_mix: between(mut s, 0.15, 0.4), hp_hz: between_exp(mut s, 90.0, 260.0), decay_ms: between(mut s, 320.0, 700.0), ..base }
+    } else if style == 2u32 {
+        // A tuned bell over a dirty wash, with a stick on the front.
+        Patch { bank: between(mut s, 0.35, 0.65), bank_tuned: if chance(mut s, 0.6) { 1.0 } else { 0.0 }, noise_amt: between(mut s, 0.4, 1.1), clang_ms: between_exp(mut s, 8.0, 30.0), peak_hz: hz * pick(mut s, [16.0, 24.0]), peak_q: between(mut s, 6.0, 14.0), peak_mix: between(mut s, 0.2, 0.5), peak_slide: between(mut s, -0.15, 0.15), slide_ms: 60.0, drive: between_exp(mut s, 1.5, 5.0), hold_ms: 10.0, decay_ms: between(mut s, 90.0, 210.0), ..base }
+    } else if style == 3u32 {
+        Patch { hz: hz * pick(mut s, [3.0, 4.0]), square: between(mut s, 0.8, 1.0), second_ratio: pick(mut s, [1.4983, 1.4815, 1.587]), tone_amt: between(mut s, 0.0, 0.1), tone_ms: 20.0, clang_amt: between(mut s, 0.1, 0.5), clang_ms: between_exp(mut s, 1.0, 5.0), feedback: 0.0, noise_amt: between(mut s, 0.0, 0.15), noise_ms: 4.0, peak_hz: hz * pick(mut s, [6.0, 8.0]), peak_q: 3.0, peak_mix: between(mut s, 0.3, 0.6), hp_hz: between(mut s, 350.0, 600.0), hold_ms: 8.0, decay_ms: between_exp(mut s, 40.0, 130.0), ..base }
+    } else {
+        Patch { bank: between(mut s, 0.5, 0.9), bank_tuned: 1.0, phase_mix: between(mut s, 0.4, 0.55), phase_fb: between(mut s, 0.5, 0.8), phase_hz: between_exp(mut s, 3000.0, 8000.0), phase_slide: between(mut s, -2.0, 2.0), slide_ms: between(mut s, 150.0, 400.0), comb_mix: between(mut s, 0.0, 0.3), noise_amt: between(mut s, 0.2, 0.7), hp_hz: between_exp(mut s, 3000.0, 5500.0), decay_ms: between(mut s, 260.0, 520.0), ..base }
+    }
+}
+
+/// Modern UK garage tonal snares: a noisy hit first, with a few resonances ringing inside it.
+/// The aim is James's own description: a live snare pitched right up, a tonal rim used as a snare, or a
+/// clap, snare or perc with a resonant peak. The note should be clear, but never outlive a short hit.
+priv fn tonal(mut s: u64, hz: f32) -> Patch {
+    let which = pick(mut s, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+    // Multiples of the played note that stay in a minor key: fifth, octave, minor third and so on up.
+    let low = hz * pick(mut s, [1.4983, 2.0, 2.0, 2.3784])
+    let mid = hz * pick(mut s, [2.3784, 2.9966, 2.9966, 4.0])
+    let high = hz * pick(mut s, [4.0, 4.7568, 5.3394, 5.9932])
+    let base = Patch {
+        hz: low
+        snap_st: between(mut s, 3.0, 10.0)
+        snap_ms: between_exp(mut s, 1.5, 4.0)
+        drop_st: 0.0
+        drop_ms: 10.0
+        tone_ratio: pick(mut s, [1.41, 1.59, 2.0])
+        tone_amt: between(mut s, 0.02, 0.15)
+        tone_ms: 8.0
+        clang_ratio: pick(mut s, [3.53, 5.19, 7.07])
+        clang_amt: between(mut s, 0.1, 0.5)
+        clang_ms: between_exp(mut s, 0.8, 2.5)
+        body: between(mut s, 0.1, 0.4)
+        body_ms: between_exp(mut s, 6.0, 14.0)
+        noise_amt: between(mut s, 0.7, 1.5)
+        noise_ms: between_exp(mut s, 9.0, 30.8)
+        noise_hz: between_exp(mut s, 1300.0, 3200.0)
+        noise_q: between(mut s, 0.5, 0.9)
+        m_hz: mid
+        m_amt: between(mut s, 0.33, 0.88)
+        m_r2: between(mut s, 1.35, 1.75)
+        m_r3: between(mut s, 2.0, 2.9)
+        m_ms: between_exp(mut s, 45.0, 95.0)
+        strike: between(mut s, 0.0, 3.0)
+        air_amt: between(mut s, 0.1, 0.5)
+        air_ms: between_exp(mut s, 8.0, 24.0)
+        air_hz: between_exp(mut s, 5000.0, 9000.0)
+        drive: between_exp(mut s, 1.3, 3.5)
+        hp_hz: between(mut s, 150.0, 260.0)
+        hold_ms: between(mut s, 6.0, 16.0)
+        decay_ms: between_exp(mut s, 25.3, 71.4)
+        click: 0.1
+        gap_ms: between(mut s, 7.0, 12.0)
+    }
+    if which == 0.0 {
+        // A live snare sped up: shell modes, bright wires, a little sampler grain.
+        Patch { m_hz: low, m_r2: between(mut s, 1.5, 1.7), m_r3: between(mut s, 2.1, 2.5), m_amt: between(mut s, 0.39, 0.96), noise_amt: between(mut s, 1.0, 1.9), noise_hz: between_exp(mut s, 2000.0, 4200.0), air_amt: between(mut s, 0.5, 1.2), air_ms: between_exp(mut s, 14.0, 32.0), body: between(mut s, 0.3, 0.6), crush: if chance(mut s, 0.5) { between(mut s, 1.2, 2.0) } else { 1.0 }, decay_ms: between_exp(mut s, 20.7, 61.2), ..base }
+    } else if which == 1.0 {
+        // Rim: the tap does the work and the noise is short.
+        Patch { m_hz: mid, m_r2: between(mut s, 1.18, 1.6), m_r3: between(mut s, 1.8, 2.6), strike: between(mut s, 5.0, 14.0), noise_ms: between_exp(mut s, 2.5, 9.8), m_ms: between_exp(mut s, 40.0, 90.0), body: between(mut s, 0.05, 0.25), ..base }
+    } else if which == 2.0 {
+        // A clap with one loud, narrow EQ peak and a quieter one above.
+        Patch { bursts: pick(mut s, [2.0, 3.0, 3.0, 4.0]), noise_hz: between_exp(mut s, 1100.0, 2200.0), noise_amt: between(mut s, 1.2, 2.0), noise_ms: between_exp(mut s, 6.0, 18.2), m_hz: if chance(mut s, 0.75) { mid } else { high }, m_r2: 2.0, m_r3: between(mut s, 2.6, 3.2), m_ms: between_exp(mut s, 55.0, 120.0), body: 0.0, hold_ms: between(mut s, 24.0, 38.0), hp_hz: between(mut s, 250.0, 420.0), ..base }
+    } else if which == 3.0 {
+        // Through a resonator tuned to a small chord.
+        let chord = chance(mut s, 0.5)
+        Patch { m_hz: if chance(mut s, 0.6) { mid } else { low }, m_r2: if chord { 1.4983 } else { 1.1892 }, m_r3: if chord { 2.0 } else { 1.7818 }, m_amt: between(mut s, 0.59, 1.00), m_ms: between_exp(mut s, 65.0, 130.0), body: between(mut s, 0.0, 0.15), decay_ms: between_exp(mut s, 23.0, 57.8), ..base }
+    } else if which == 4.0 {
+        // Wooden knock: damped, dirty and in the middle.
+        Patch { m_hz: mid, m_r2: between(mut s, 1.4, 1.9), m_ms: between_exp(mut s, 24.0, 45.0), m_amt: between(mut s, 0.65, 1.00), strike: between(mut s, 4.0, 10.0), noise_ms: between_exp(mut s, 4.0, 15.4), drive: between_exp(mut s, 2.5, 8.0), air_amt: between(mut s, 0.1, 0.4), ..base }
+    } else {
+        // Closest to the Two-tone, Noisy and Clap snares: a pitched pair glued to noise with drive.
+        Patch { hz: mid, second_ratio: pick(mut s, [1.4983, 1.3348, 1.587]), second_mix: 0.5, body: between(mut s, 0.35, 0.7), body_ms: between_exp(mut s, 10.0, 20.0), m_amt: between(mut s, 0.20, 0.64), noise_amt: between(mut s, 1.1, 2.0), noise_ms: between_exp(mut s, 12.0, 36.4), drive: between_exp(mut s, 2.0, 6.0), ..base }
+    }
+}

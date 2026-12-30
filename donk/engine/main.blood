@@ -1,0 +1,13 @@
+namespace donk
+
+/// donk KIND STYLE SEED NOTE MUT_SEED MUT_AMT OUT.wav [KNOB x8]   (style 9 is the free roll)
+pub fn main() needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.Overflow, audio.Error } {
+    let a = std.os.args()
+    let buf: Vec<f32> = Vec.filled(44100 * 8, 0.0)
+    let knobs: Vec<f32> = []
+    for i in 7..a.len() { knobs.push(std.num.parse_f64(a[i])?.to_f32()) }
+    let n = hit(std.num.parse_u64(a[0])?.to_u32(), std.num.parse_u64(a[1])?.to_u32(), std.num.parse_u64(a[2])?.to_u32(), std.num.parse_f64(a[3])?.to_f32(), std.num.parse_u64(a[4])?.to_u32(), std.num.parse_f64(a[5])?.to_f32(), knobs, 44100.0, 1.0, mut buf)
+    let one = buf.slice(0, n.to_u64())
+    level(mut one, 0.891)
+    std.sys.Fs.write(a[6], audio.encode_wav_mono_i24(one, 44100u32)?)?
+}

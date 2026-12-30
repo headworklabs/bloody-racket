@@ -1,0 +1,99 @@
+/// The live engine a plugin drives: a few voices behind one handle, rendered block by block.
+/// A new hit chokes the last one, so a fast pattern never piles up tails.
+namespace donk
+
+const VOICES: u64 = 6
+
+pub struct Engine {
+    sr: f32
+    voices: Vec<Voice>
+    next: u64 = 0
+}
+
+/// Opens an engine at `sr`. Returns 0 if it cannot. This allocates; nothing after it does.
+@export("donk_open")
+pub fn open(sr: f32) -> u64 {
+    let rate = audio.clamp_f32(sr, 22050.0, 192000.0)
+    let voices: Vec<Voice> = Vec.with_capacity(VOICES)
+    for _ in 0..VOICES { voices.push(Voice { p: Patch {}, sr: rate }) }
+    match std.hot.try_box_new_shared(move Engine { sr: rate, voices }) {
+        .Ok(h) => h
+        .Err(_) => 0
+    }
+}
+
+@export("donk_close")
+pub fn close(engine: u64) { let _ = std.hot.try_box_drop<Engine>(engine) }
+
+@budget(max_heap_allocs: 0)
+priv fn Engine.strike(mut e: Engine, p: Patch, vel: f32, seed: u64) {
+    for i in 0..e.voices.len() { e.voices[i].choking = true }
+    e.voices[e.next] = Voice.strike(p, e.sr, vel, seed)
+    e.next = (e.next + 1) % VOICES
+}
+
+@budget(max_heap_allocs: 0)
+priv fn Engine.add(mut e: Engine, gain: f32, mut out: [f32]) -> u32 {
+    let live: u32 = 0
+    for i in 0..e.voices.len() {
+        if !e.voices[i].active { continue }
+        live += 1
+        for j in 0..out.len() {
+            if !e.voices[i].active { break }
+            out[j] = out[j] + e.voices[i].step() * gain
+        }
+    }
+    live
+}
+
+/// Plays a hit. The arguments are the ones `donk_hit` takes. A 0 means the engine is lost: open another.
+@export("donk_strike")
+pub fn strike(engine: u64, kind: u32, style: u32, seed: u32, note: f32, mut_seed: u32, mut_amt: f32, knobs: [f32], vel: f32) -> u32 {
+    let k = kind_of(kind)
+    let p = dial(made(k, style, seed, note, mut_seed, mut_amt), k, knobs)
+    let v = audio.clamp_f32(vel, 0.0, 1.0)
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return 0 }
+    e.strike(p, v, seed.to_u64())
+    let _ = std.hot.try_box_put<Engine>(engine, move e)
+    1
+}
+
+/// Adds the next `out.len()` samples of every ringing hit into `out`. Returns how many hits were ringing.
+@export("donk_render")
+pub fn render_block(engine: u64, gain: f32, mut out: [f32]) -> u32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return 0 }
+    let live = e.add(gain, mut out)
+    let _ = std.hot.try_box_put<Engine>(engine, move e)
+    live
+}
+
+test "blocks of any size add up to the same hit" {
+    let whole: Vec<f32> = Vec.filled(20000, 0.0)
+    let _ = hit(3u32, 5u32, 117u32, 53.0, 0u32, 0.0, [], 44100.0, 0.8, mut whole)
+    let h = open(44100.0)
+    assert h != 0
+    assert strike(h, 3u32, 5u32, 117u32, 53.0, 0u32, 0.0, [], 0.8) == 1u32
+    let got: Vec<f32> = Vec.filled(20000, 0.0)
+    let at: u64 = 0
+    let size: u64 = 1
+    while at < 20000 {
+        let n = if at + size > 20000 { 20000 - at } else { size }
+        let _ = render_block(h, 1.0, mut got.items.slice_mut(at, at + n))
+        at += n
+        size = size * 2 % 509 + 1
+    }
+    for i in 0..20000 { assert got[i] == whole[i] }
+    close(h)
+    assert render_block(h, 1.0, mut got.items.slice_mut(0, 10)) == 0u32
+}
+
+test "a second hit silences the first within a few ms" {
+    let h = open(48000.0)
+    let buf: Vec<f32> = Vec.filled(480, 0.0)
+    assert strike(h, 4u32, 1u32, 5u32, 53.0, 0u32, 0.0, [], 1.0) == 1u32
+    let _ = render_block(h, 1.0, mut buf)
+    assert strike(h, 0u32, 0u32, 5u32, 41.0, 0u32, 0.0, [], 1.0) == 1u32
+    assert render_block(h, 1.0, mut buf) == 2u32
+    assert render_block(h, 1.0, mut buf) == 1u32
+    close(h)
+}
