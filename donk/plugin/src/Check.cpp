@@ -143,7 +143,11 @@ int main (int argc, char** argv)
             expect (e != nullptr, "its window opens");
             if (e != nullptr)
             {
-                e->setTopLeftPosition (0, 0); e->addToDesktop (0); e->setVisible (true); wait (3000);
+                e->setTopLeftPosition (0, 0); e->addToDesktop (0); e->setVisible (true);
+                // With DONK_SHOWN set to a file, the plugin writes to it once its page has drawn itself.
+                const auto shown = juce::SystemStats::getEnvironmentVariable ("DONK_SHOWN", {});
+                for (int i = 0; i < 400 && ! (shown.isNotEmpty() && juce::File (shown).existsAsFile()); ++i) { wait (50); if (shown.isEmpty() && i > 60) break; }
+                if (shown.isNotEmpty()) expect (juce::File (shown).existsAsFile(), "the page inside it is up, in " + juce::File (shown).loadFileAsString().fromLastOccurrenceOf (") ", false, false));
                 std::cout << "      window is " << e->getWidth() << " x " << e->getHeight() << std::endl;
                 // DONK_HOLD keeps playing for that many seconds, for a look at the window.
                 const int hold = juce::SystemStats::getEnvironmentVariable ("DONK_HOLD", "0").getIntValue();

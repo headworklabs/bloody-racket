@@ -25,7 +25,7 @@ public:
     {
         const auto options = pageOptions();
         if (! donk.lib.ok())                      problem = "Donk can't find its sound engine.\n\nCopy the whole Donk.vst3 folder, not just the file inside it.";
-        else if (! Web::areOptionsSupported (options)) problem = "Donk needs Microsoft's WebView2 to show its window.\n\nIt comes with Windows 11. For Windows 10, install \"WebView2 Runtime\" from Microsoft, then reopen Donk.";
+        else if (! Web::areOptionsSupported (options)) problem = noWindow;
         else
         {
             web = std::make_unique<Web> (options);
@@ -88,7 +88,7 @@ private:
         const auto t = m["t"].toString();
         const int slot = juce::jlimit (0, engines - 1, (int) m["slot"]), i = juce::jlimit (0, dials, (int) m["i"]);
 
-        if (t == "ready")            { ready = true; introduce(); }
+        if (t == "ready")            { ready = true; problem.clear(); web->setVisible (true); introduce(); }
         else if (t == "commit")      { donk.setPage (m["json"].toString(), slot); look (slot); }
         else if (t == "store")       donk.setPage (m["json"].toString());
         else if (t == "knob")        { donk.setDial (slot, i, (float) m["v"]); look (slot); }
@@ -102,6 +102,7 @@ private:
         else if (t == "save")        save (slot, m["name"].toString());
         else if (t == "drag")        drag (slot, m["name"].toString());
         else if (t == "focus")       giveBackKeyboard();
+        else if (t == "shown")       { if (const auto f = juce::SystemStats::getEnvironmentVariable ("DONK_SHOWN", {}); f.isNotEmpty()) juce::File (f).replaceWithText (m["agent"].toString()); }
     }
 
     static juce::String presets()
@@ -130,7 +131,17 @@ private:
     //== To the page ===========================================================
     void timerCallback() override
     {
-        if (! ready) return;
+        if (! ready)
+        {
+            // A web view that never starts would otherwise be a black window with no explanation.
+            if (web != nullptr && problem.isEmpty() && juce::Time::getMillisecondCounter() - opened > 8000)
+            {
+                problem = noWindow;
+                web->setVisible (false);
+                repaint();
+            }
+            return;
+        }
         if (donk.loads != shownLoads) { introduce(); return; }
 
         auto hits = donk.struck.exchange (0);
@@ -189,6 +200,8 @@ private:
     DonkProcessor& donk;
     std::unique_ptr<Web> web;
     std::unique_ptr<juce::FileChooser> chooser;
+    static constexpr auto noWindow = "Donk is playing, but its window did not open.\n\nIt needs Microsoft's WebView2, which comes with Windows 11. Install \"WebView2 Runtime\" from Microsoft, then reopen this window.";
+    const juce::uint32 opened = juce::Time::getMillisecondCounter();
     juce::String problem;
     bool ready = false, shownMulti = false;
     int shownSlot = 0, shownLoads = 0;

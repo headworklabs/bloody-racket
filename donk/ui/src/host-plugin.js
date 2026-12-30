@@ -29,7 +29,7 @@ function pluginHost() {
   // The knobs the project really has win over the ones in the saved picture of the page.
   const overlay = (m) => {
     m.knobs.forEach((k, i) => { const x = S.eng[i]; x.hist[x.cur].k = k.slice(0, 8); x.level = Math.round(k[8] * 10) / 10; });
-    S.multi = m.multi; S.sel = m.sel; draw(); say('shown');
+    S.multi = m.multi; S.sel = m.sel; draw(); say('shown', { agent: navigator.userAgent });
   };
   // Clicking must not steal the space bar and shortcuts from the DAW.
   addEventListener('pointerup', () => { if (!ui.classList.contains('keys')) { if (document.activeElement) document.activeElement.blur(); say('focus'); } });

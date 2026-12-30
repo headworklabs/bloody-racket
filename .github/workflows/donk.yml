@@ -2,7 +2,7 @@ name: Donk for Windows
 on:
   push:
     branches: [main]
-    paths: ["donk/engine/**", "donk/plugin/**", ".github/workflows/donk.yml"]
+    paths: ["donk/engine/**", "donk/plugin/**", "donk/ui/**", ".github/workflows/donk.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +13,33 @@ env:
   BLOOD_VERSION: "0.0.28"
   BLOOD_SHA256: "096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b"
 jobs:
+  page:
+    name: Sound and window
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Blood
+        run: |
+          curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/SHA256SUMS.txt"
+          sha256sum --ignore-missing -c SHA256SUMS.txt
+          mkdir -p ~/blood && tar xzf blood-*.tar.gz -C ~/blood
+          dirname "$(find ~/blood -name blood -type f | head -1)" >> "$GITHUB_PATH"
+          sudo apt-get install -y lld >/dev/null
+      - name: Every approved hit still sounds the same
+        working-directory: donk/engine
+        run: blood build donk.main -o donk.exe && python3 ../lab/golden.py | tee /tmp/golden && grep -q " \[\]$" /tmp/golden
+      - name: Build the page and press every control
+        run: |
+          (cd donk/engine && blood build . --target wasm32-unknown-unknown --emit cdylib -o donk.wasm)
+          python3 donk/ui/build.py
+          pip install playwright && playwright install --with-deps chromium
+          python3 donk/ui/check.py
+      - uses: actions/upload-artifact@v7
+        with: { name: page, path: donk/ui/dist/, if-no-files-found: error }
   vst3:
+    needs: page
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -53,15 +79,32 @@ jobs:
           blood build . --emit cdylib --emit-header donk.h -o donk-engine.dll
           if ($LASTEXITCODE) { exit 1 }
           Get-Item donk-engine.dll
+      - uses: actions/download-artifact@v7
+        with: { name: page, path: donk/ui/dist }
+      - name: Get WebView2's loader
+        run: nuget install Microsoft.Web.WebView2 -Version 1.0.3485.44 -OutputDirectory webview2
       - name: Build the plugin
         run: |
-          cmake -S donk/plugin -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DDONK_ENGINE=$($PWD.Path -replace '\\','/')/donk/engine/donk-engine.dll"
+          cmake -S donk/plugin -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$($PWD.Path -replace '\\','/')/webview2" "-DDONK_ENGINE=$($PWD.Path -replace '\\','/')/donk/engine/donk-engine.dll"
           if ($LASTEXITCODE) { exit 1 }
           cmake --build build
       - name: Play it
         run: |
           Get-ChildItem build\Donk_artefacts\Release\VST3 -Recurse -File | ForEach-Object { "$($_.Length)  $($_.FullName)" }
-          & (Get-ChildItem build -Recurse -Filter donk_check.exe | Select-Object -First 1).FullName build\Donk_artefacts\Release\VST3\Donk.vst3 check
+          & (Get-ChildItem build -Recurse -Filter donk_check.exe | Select-Object -First 1).FullName build\Donk_artefacts\Release\VST3\Donk.vst3
+      - name: Open its window and take a picture
+        run: |
+          New-Item -ItemType Directory -Force check | Out-Null
+          $env:DONK_HOLD = "12"; $env:DONK_SHOWN = "$PWD\check\shown.txt"
+          $p = Start-Process (Get-ChildItem build -Recurse -Filter donk_check.exe | Select-Object -First 1).FullName -PassThru -NoNewWindow -ArgumentList 'build\Donk_artefacts\Release\VST3\Donk.vst3','check'
+          $null = $p.Handle
+          for ($i = 0; $i -lt 90 -and -not (Test-Path $env:DONK_SHOWN); $i++) { Start-Sleep 1 }
+          Start-Sleep 3
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+          [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$PWD\check\window.png")
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "It never closed" }
+          if ($p.ExitCode) { throw "donk_check failed" }
       - name: Host compatibility (pluginval)
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip

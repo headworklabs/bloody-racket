@@ -22,7 +22,10 @@ struct EngineLib
         const auto name = "donk-engine.so";
        #endif
         file = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getSiblingFile (name);
-        if (! lib.open (file.getFullPathName())) return;
+        // Never closed on purpose. Blood 0.0.28 registers a per-thread clean-up on Windows and does not take it
+        // back when it unloads, so the next thread to end would jump into freed memory and take the DAW with it.
+        static auto& lib = *new juce::DynamicLibrary();
+        if (lib.getNativeHandle() == nullptr && ! lib.open (file.getFullPathName())) return;
         open   = (Open)   lib.getFunction ("donk_kit_open");
         close  = (Close)  lib.getFunction ("donk_kit_close");
         quiet  = (Quiet)  lib.getFunction ("donk_kit_quiet");
@@ -35,5 +38,4 @@ struct EngineLib
     bool ok() const { return open && close && quiet && render && strike && hit && knobs; }
 
     juce::File file;
-    juce::DynamicLibrary lib;
 };

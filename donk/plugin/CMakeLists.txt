@@ -13,6 +13,13 @@ include(FetchContent)
 FetchContent_Declare(juce GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.15 GIT_SHALLOW ON)
 FetchContent_MakeAvailable(juce)
 
+# The manifest is made by running the finished plugin, which a cross build cannot do. Hosts manage without it.
+if(CMAKE_CROSSCOMPILING)
+    set(DONK_MANIFEST FALSE)
+else()
+    set(DONK_MANIFEST TRUE)
+endif()
+
 juce_add_plugin(Donk
     PRODUCT_NAME "Donk"
     COMPANY_NAME "Bloody Racket"
@@ -21,6 +28,7 @@ juce_add_plugin(Donk
     PLUGIN_CODE Donk
     FORMATS VST3
     NEEDS_WEBVIEW2 TRUE
+    VST3_AUTO_MANIFEST ${DONK_MANIFEST}
     NEEDS_WEB_BROWSER TRUE
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
