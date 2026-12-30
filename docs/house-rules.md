@@ -1,0 +1,184 @@
+# House rules
+
+How a Bloody Racket synth looks, behaves and talks. Written 30 December 2026, from designing Donk.
+
+**The idea:** same bones, different skin. Someone who knows Donk should be able to use Zap straight away, and still see at a glance that it's a different animal.
+
+| Same in every synth | Each synth's own |
+|---|---|
+| Layout, and what sits where | A world to live in (a film, a comic, a place) |
+| Order of importance | Colours |
+| Simple first, detail in a drawer | Title lettering |
+| How Roll, Mutate, history, presets, locks and knobs behave | The signature effect on the main button |
+| Sizes, spacing and text sizes | Shape and background of the main button |
+| Wording | Icon drawing style |
+
+Lines marked **(proposed)** are carried over from Donk by assumption. They haven't been tested on a second synth, so Zap can overrule them.
+
+## 1. Principles
+
+1. **One or two clicks to 80% of the value.** Open it, hit the button, roll, done. Nobody should need a knob to get a good sound.
+2. **The other 20% is there, but folded away.** Fine control lives in a drawer that starts closed.
+3. **One hero.** Every synth has one big button in the dead centre that plays the sound. Everything else is quieter than it.
+4. **Do one job.** No loop or sequencer inside a synth. It takes MIDI and makes the sound. Sequencing belongs to Racket.
+5. **Say what's true.** Knobs show the sound's real settings in real units (ms, semitones, notes), not offsets from a hidden value.
+6. **Nothing gets lost.** Rolls go into history, good ones into presets, and locked knobs stay put.
+7. **No fiddling.** If a value matters, there's an easy way to hit it exactly.
+
+## 2. Layout
+
+Top to bottom, in this order:
+
+1. **Title** on the left, **mode switch** on the right.
+2. **Main choice** as tabs (Donk: the Engine). A full-width line runs beneath, and the active tab sits on it.
+3. **Second choice** directly under the line (Donk: the Type).
+4. **The hero button**, dead centre, with room around it.
+   - Left: make something new. Roll on top, Mutate beneath.
+   - Right: take it away. Drag into the project on top, Save As beneath.
+5. **History** on the left, **preset select** and **save** on the right.
+6. **The Tweak drawer** along the bottom. Closed, it shows a one-line summary of the sound. Open, it shows the knobs, four across and two down, with Level at full width beneath them.
+
+When the drawer opens, the window stays the same size. The hero and its side buttons shrink to make room.
+
+**Why:** you read it in the order you use it: pick, hit, change, keep, fine-tune. The tab line is there because without it the two rows of choices looked like loose words floating on the background.
+
+## 3. Order of importance
+
+Weight comes from fill, not from size alone. Each level gets one treatment, and no level borrows from the one above.
+
+| Level | What | Treatment | In Donk |
+|---|---|---|---|
+| 1 | Hero button | The brightest thing on screen, and the biggest | White disc |
+| 2 | Active main choice, side buttons, the drawer | Solid darkest colour | Black |
+| 3 | Active second choice, mode switch, preset select | Deeper shade of the background | Dark red |
+| 4 | Anything not chosen | Plain text, no box | Black text on red |
+| 5 | Empty or unused | A faint shade of the background | Faded red |
+
+- **Keep the strongest contrast for the main event.** The mode switch started out black and white, and it pulled the eye off the button.
+- **Same job, same look.** The active Type and the active mode look identical because they do the same kind of work.
+- If two boxes compete, make the less used one quieter. Don't make the other one louder.
+
+## 4. Controls
+
+**Roll and Mutate**
+- Icons only, no words. The name appears on hover.
+- Roll makes a new sound within the current choices. Mutate makes a cousin of the current sound.
+- Both respect locks. Mutate never changes the tuning.
+- Hovering over Mutate shows a slider for how far it goes.
+
+**History**
+- Six dots on a line, newest on the left. Older ones move right and drop off the end.
+- Empty slots are faint but visible, so you can see there's room.
+- Each main choice keeps its own history.
+- Clicking an old dot plays it and doesn't reorder the row. Turning a knob changes the current dot and doesn't add one.
+
+**Presets**
+- A fully rounded select, listing presets for the current main choice, grouped by second choice.
+- The user's own go first, under "Yours". Saving is one click beside it.
+- Presets for the whole plugin come later, and go at the very top beside the title.
+
+**Knobs**
+- Show the name and the real value beside the knob, always.
+- A small tick marks where the roll put it. Double-click goes back there.
+- Each knob has a padlock. It shows on hover, and stays visible when locked. Tuning starts locked.
+
+**Level**
+- One per main choice, across the full width of the drawer.
+- Dragging moves in 0.5 dB steps. The − and + buttons move exactly 0.1 dB. Double-click goes to 0.
+
+**Mode switch and keys**
+- **Single:** the chosen sound, played up and down the keyboard. C3 plays it as shown.
+- **Multi:** one key per main choice, starting at C3, with no pitching. The key names appear on the tabs.
+- Main choices run low to high, from kick to hat, so the order on screen matches the keyboard.
+- A sound only cuts itself off, never its neighbours.
+
+## 5. Shape, size and type
+
+**Corners:** completely square or fully round. Nothing in between. Things you press on their own are round (buttons, pills, dots). Things that hold or join up are square (tabs, menus, the drawer, padlocks).
+
+**Frame:** a thick border in the darkest colour around the whole window, joining the drawer at the bottom. It makes the window feel like an object, not a web page.
+
+**Sizes**, from Donk's final design, in pixels:
+
+| Part | Size |
+|---|---|
+| Window | 660 × 760, including the frame |
+| Frame | 10 |
+| Side padding | 22 |
+| Hero button | 330 with the drawer closed, 200 open |
+| Side buttons | 70 closed, 58 open |
+| Tabs | 48 high, with a 3 line beneath |
+| Second choice | 34 high |
+| Preset select | 42 high |
+| Closed drawer | 50 high |
+| Knobs | 48 |
+| Gap between knobs | 14 |
+
+**Text:** one wide, heavy typeface per synth **(proposed)**. Donk uses Archivo, stretched wider and heavier for names.
+
+| Text | Size |
+|---|---|
+| Title | 36, all capitals |
+| Name on the hero button | 29 |
+| Tabs, drawer title | 17 |
+| Everything else | 15 |
+| Smallest allowed | 13 |
+
+**Readability:** aim for a contrast of at least 4.5 to 1 for text. Donk's one exception is the inactive side of the mode switch, at 3.8.
+
+**Icons:** drawn for the synth, never from a stock set. They must read at 30 pixels, and use one accent colour at most. If an icon looks like something from an office app, redraw it. Mutate was briefly an org chart.
+
+## 6. Words
+
+- One name per thing, everywhere. Donk says **Engine** (Kick, Snare) and **Type** (Tonal, Rim).
+- **Never give two sounds the same name.** Tonal's Rim and Two-tone became Tap and Pair because Snare already had both.
+- Short, plain, physical words: Bite, Ring, Dirt, Clang. No engineering terms on the front panel.
+- Hits are named by main choice and a short number, with a letter for each mutation: Snare 117, Snare 117b.
+- Plugin titles are one word, in capitals on the panel. Plain letters in file and plugin names.
+
+## 7. Giving a synth its own skin
+
+Decide these before drawing anything:
+
+1. **The world.** One clear reference. Borrow its mood, texture and energy, never its artwork, logos or characters.
+2. **The palette.** One loud background colour, one darkest colour, one brightest colour, and a deeper shade of the background. Then fill in the five levels in section 3.
+3. **The signature.** One effect on the hero button that reacts to the sound, and is still when the sound is.
+4. **The lettering** for the title.
+5. **The icons**, redrawn in the synth's own hand.
+
+One signature per synth. Don't reuse another synth's.
+
+### Donk
+
+- **World:** the film *Upgrade*. Dark, bodily, mechanical.
+- **Palette:** background `#e8391d`, darkest `#160d0b`, brightest `#f6ecdc`, deeper shade `#9c2210`, faded `#cf3219`.
+- **Background:** blurred red curtain folds behind the button.
+- **Signature:** the left edge of the white disc tears sideways like a glitching picture. It tears harder when hit, and more Dirt means more tear. The hit's waveform runs around the disc.
+- **Icons:** hard blocks and sharp corners. Mutate is a block cut into shifted slices, echoing the tear.
+
+### Zap
+
+**Decided:** classic comic-book fight words, in the spirit of the 1960s Batman TV show. Very different from Donk.
+
+**Ideas to try, none decided:**
+
+- **Hero:** a jagged starburst in place of the disc, still in the dead centre and still the biggest thing there.
+- **Signature:** the spikes are the waveform, so every zap has its own burst. They jump out when it's hit.
+- **Palette:** comic primaries (red, yellow, blue) on thick black outlines. Those colours will all shout at once, so pick one for the hero and hold the others back.
+- **Background:** printed dots, doing the job of Donk's curtain.
+- **Title:** tilted, chunky, with a hard black drop shadow.
+- **Watch out for:** the corner rule. The burst can be as jagged as it likes, but tabs, pills and menus should stay square or fully round.
+
+## 8. Check before calling a design finished
+
+- [ ] Squint at it. Is the hero the first thing you see?
+- [ ] Can a new user get a good sound in two clicks?
+- [ ] Is there exactly one solid dark tab at the top?
+- [ ] Are all corners square or fully round?
+- [ ] Does every name appear only once?
+- [ ] Do the longest names fit, with the drawer open and closed?
+- [ ] Does the signature react to the sound, and stop when the sound stops?
+- [ ] Could you tell which synth it is from a thumbnail?
+- [ ] Could a Donk user find everything without being told?
+
+When a design breaks a rule and looks better for it, change the rule here and say why.

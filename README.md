@@ -14,4 +14,4 @@ Only Donk exists so far. Sound engines are written in [Blood](https://github.com
 
 C3 plays the hit as shown. Other notes play it higher or lower.
 
-See [donk/README.md](donk/README.md) for how it is built.
+See [donk/README.md](donk/README.md) for how it is built, and [docs/house-rules.md](docs/house-rules.md) for how every synth in the family should look and behave.
