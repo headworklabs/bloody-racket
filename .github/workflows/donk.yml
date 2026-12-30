@@ -14,7 +14,7 @@ env:
   BLOOD_SHA256: "096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b"
 jobs:
   vst3:
-    runs-on: windows-2025
+    runs-on: windows-latest
     timeout-minutes: 45
     defaults:
       run:

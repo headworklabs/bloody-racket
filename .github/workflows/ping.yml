@@ -1,0 +1,5 @@
+name: Runner check
+on: { workflow_dispatch: {}, push: { paths: [".github/workflows/ping.yml"] } }
+jobs:
+  linux: { runs-on: ubuntu-latest, timeout-minutes: 2, steps: [{ run: "echo hello" }] }
+  windows: { runs-on: windows-2022, timeout-minutes: 2, steps: [{ run: "echo hello" }] }
