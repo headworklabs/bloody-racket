@@ -64,6 +64,7 @@ Weight comes from fill, not from size alone. Each level gets one treatment, and 
 - Icons only, no words. The name appears on hover.
 - Roll makes a new sound within the current choices. Mutate makes a cousin of the current sound.
 - Both respect locks. Mutate never changes the tuning.
+- Mutate starts from the sound on screen, so you can walk it somewhere one step at a time.
 - Hovering over Mutate shows a slider for how far it goes.
 
 **History**
@@ -74,7 +75,8 @@ Weight comes from fill, not from size alone. Each level gets one treatment, and 
 
 **Presets**
 - A fully rounded select, listing presets for the current main choice, grouped by second choice.
-- The user's own go first, under "Yours". Saving is one click beside it.
+- The user's own go first, under "Yours". Saving is one click beside it, and a second click takes it out again.
+- The list stays open while you try presets, and trying several fills one history dot, not six.
 - Presets for the whole plugin come later, and go at the very top beside the title.
 
 **Knobs**
@@ -133,7 +135,7 @@ Weight comes from fill, not from size alone. Each level gets one treatment, and 
 - One name per thing, everywhere. Donk says **Engine** (Kick, Snare) and **Type** (Tonal, Rim).
 - **Never give two sounds the same name.** Tonal's Rim and Two-tone became Tap and Pair because Snare already had both.
 - Short, plain, physical words: Bite, Ring, Dirt, Clang. No engineering terms on the front panel.
-- Hits are named by main choice and a short number, with a letter for each mutation: Snare 117, Snare 117b.
+- Hits are named by main choice and a short number, with a letter for each mutation: Snare 117, Snare 117b. Long names shrink to fit the button.
 - Plugin titles are one word, in capitals on the panel. Plain letters in file and plugin names.
 
 ## 7. Giving a synth its own skin
@@ -153,7 +155,7 @@ One signature per synth. Don't reuse another synth's.
 - **World:** the film *Upgrade*. Dark, bodily, mechanical.
 - **Palette:** background `#e8391d`, darkest `#160d0b`, brightest `#f6ecdc`, deeper shade `#9c2210`, faded `#cf3219`.
 - **Background:** blurred red curtain folds behind the button.
-- **Signature:** the left edge of the white disc tears sideways like a glitching picture. It tears harder when hit, and more Dirt means more tear. The hit's waveform runs around the disc.
+- **Signature:** the left edge of the white disc tears sideways like a glitching picture. It tears harder when hit, and more Dirt means more tear. The hit's real waveform runs around the disc, and a red trace follows the sound as it plays.
 - **Icons:** hard blocks and sharp corners. Mutate is a block cut into shifted slices, echoing the tear.
 
 ### Zap

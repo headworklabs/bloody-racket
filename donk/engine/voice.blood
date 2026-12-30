@@ -109,7 +109,7 @@ pub fn Voice.strike(p: Patch, sr: f32, vel: f32, seed: u64) -> Voice {
 @inline
 priv fn turnover(ph: f64, inc: f64) -> f64 {
     let x = ph + inc
-    if x >= 1.0 { x - std.f64.floor(x) } else { x }
+    if x < 1.0 { x } else if x < 2.0 { x - 1.0 } else { x - std.f64.floor(x) }
 }
 
 @inline
@@ -195,10 +195,10 @@ pub fn Voice.step(mut v: Voice) -> f32 {
         if p.fold > 0.0 { hot = hot + (audio.fast_sin01(x * p.drive * 0.35) - hot) * p.fold }
         out[i] = hot
         v.ph_a = turnover(v.ph_a, inc)
-        v.ph_b = turnover(v.ph_b, i_b)
+        if p.second_mix > 0.0 { v.ph_b = turnover(v.ph_b, i_b) }
         v.ph_tone = turnover(v.ph_tone, i_tone)
         v.ph_clang = turnover(v.ph_clang, i_clang)
-        v.ph_ring = turnover(v.ph_ring, i_ring)
+        if p.ring_mix > 0.0 { v.ph_ring = turnover(v.ph_ring, i_ring) }
     }
     let a0 = v.d1.downsample(out[0], out[1])
     let a1 = v.d1.downsample(out[2], out[3])

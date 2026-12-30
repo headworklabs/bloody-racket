@@ -183,7 +183,8 @@ bool DonkProcessor::read (const juce::var& page, int slot, Sound& out, Knobs* k,
 float DonkProcessor::gainFor (const Sound& s, const Knobs& k) const
 {
     if (! lib.ok()) return 1.0f;
-    std::vector<float> b ((size_t) (rate * 0.3f));
+    juce::ScopedNoDenormals quick;   // dying tails are several times slower without this
+    std::vector<float> b ((size_t) (rate * (s.kind == 4 ? 0.8f : 0.3f)));   // some gongs swell first
     const auto n = lib.hit (s.kind, s.style, s.seed, s.note, s.muts.data(), s.mutCount, k.data(), k.size(), rate, 1.0f, b.data(), b.size());
     float top = 0.0f;
     for (size_t i = 0; i < juce::jmin ((size_t) n, b.size()); ++i) top = juce::jmax (top, std::abs (b[i]));
@@ -271,6 +272,7 @@ bool DonkProcessor::write (int slot, const juce::File& file) const
     if (! lib.ok() || ! juce::isPositiveAndBelow (slot, engines)) return false;
     Sound s;
     { const juce::SpinLock::ScopedLockType l (lock); s = slots[(size_t) slot].sound; }
+    juce::ScopedNoDenormals quick;
     const auto k = knobs (slot);
     const auto sr = juce::jlimit (22050.0f, 192000.0f, rate);
     juce::AudioBuffer<float> b (1, (int) (sr * 12.0f));

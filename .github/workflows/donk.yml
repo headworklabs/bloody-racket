@@ -92,19 +92,18 @@ jobs:
         run: |
           Get-ChildItem build\Donk_artefacts\Release\VST3 -Recurse -File | ForEach-Object { "$($_.Length)  $($_.FullName)" }
           & (Get-ChildItem build -Recurse -Filter donk_check.exe | Select-Object -First 1).FullName build\Donk_artefacts\Release\VST3\Donk.vst3
-      - name: Open its window and take a picture
+      - name: Use its window by hand
         run: |
           New-Item -ItemType Directory -Force check | Out-Null
-          $env:DONK_HOLD = "12"; $env:DONK_SHOWN = "$PWD\check\shown.txt"
+          $env:DONK_HOLD = "50"; $env:DONK_SHOWN = "$PWD\check\shown.txt"
           $p = Start-Process (Get-ChildItem build -Recurse -Filter donk_check.exe | Select-Object -First 1).FullName -PassThru -NoNewWindow -ArgumentList 'build\Donk_artefacts\Release\VST3\Donk.vst3','check'
           $null = $p.Handle
           for ($i = 0; $i -lt 90 -and -not (Test-Path $env:DONK_SHOWN); $i++) { Start-Sleep 1 }
-          Start-Sleep 3
-          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-          $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
-          [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$PWD\check\window.png")
+          Start-Sleep 2
+          powershell -NoProfile -ExecutionPolicy Bypass -File donk\plugin\hands.ps1 -Out check; $hands = $LASTEXITCODE
           if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "It never closed" }
           if ($p.ExitCode) { throw "donk_check failed" }
+          if ($hands) { throw "Using the window by hand failed" }
       - name: Host compatibility (pluginval)
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
@@ -114,7 +113,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: Donk-VST3-Windows
-          path: build/Donk_artefacts/Release/VST3/
+          path: |
+            build/Donk_artefacts/Release/VST3/
+            !build/Donk_artefacts/Release/VST3/*.exp
+            !build/Donk_artefacts/Release/VST3/*.lib
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: always()
