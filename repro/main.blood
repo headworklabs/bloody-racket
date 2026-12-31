@@ -1,0 +1,9 @@
+namespace repro;
+
+@export("repro_sum")
+pub fn sum(n: u32) -> u32 {
+    let v: Vec<u32> = Vec.filled(n.to_u64(), 1u32)
+    let total: u32 = 0
+    for x in v { total += x }
+    total
+}
