@@ -149,9 +149,9 @@ int main (int argc, char** argv)
                 for (int i = 0; i < 400 && ! (shown.isNotEmpty() && juce::File (shown).existsAsFile()); ++i) { wait (50); if (shown.isEmpty() && i > 60) break; }
                 if (shown.isNotEmpty()) expect (juce::File (shown).existsAsFile(), "the page inside it is up, in " + juce::File (shown).loadFileAsString().fromLastOccurrenceOf (") ", false, false));
                 std::cout << "      window is " << e->getWidth() << " x " << e->getHeight() << std::endl;
-                // DONK_HOLD keeps playing for that many seconds, for a look at the window.
+                // DONK_HOLD keeps playing for that many seconds, or until a file called "done" turns up.
                 const int hold = juce::SystemStats::getEnvironmentVariable ("DONK_HOLD", "0").getIntValue();
-                for (int i = 0; i < hold * 20; ++i) { if (i % 20 == 0) play (*p, 44100.0, 512, { { 0.0, 60, 1.0f } }, 0.02); wait (50); }
+                for (int i = 0; i < hold * 20 && ! dir.getChildFile ("done").exists(); ++i) { if (i % 20 == 0) play (*p, 44100.0, 512, { { 0.0, 60, 1.0f } }, 0.02); wait (50); }
                 if (hold > 0) { juce::MemoryBlock now; p->getStateInformation (now); dir.getChildFile ("state.bin").replaceWithData (now.getData(), now.getSize()); }
             }
         }

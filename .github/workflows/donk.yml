@@ -95,13 +95,13 @@ jobs:
       - name: Use its window by hand
         run: |
           New-Item -ItemType Directory -Force check | Out-Null
-          $env:DONK_HOLD = "50"; $env:DONK_SHOWN = "$PWD\check\shown.txt"
+          $env:DONK_HOLD = "150"; $env:DONK_SHOWN = "$PWD\check\shown.txt"
           $p = Start-Process (Get-ChildItem build -Recurse -Filter donk_check.exe | Select-Object -First 1).FullName -PassThru -NoNewWindow -ArgumentList 'build\Donk_artefacts\Release\VST3\Donk.vst3','check'
           $null = $p.Handle
           for ($i = 0; $i -lt 90 -and -not (Test-Path $env:DONK_SHOWN); $i++) { Start-Sleep 1 }
           Start-Sleep 2
           powershell -NoProfile -ExecutionPolicy Bypass -File donk\plugin\hands.ps1 -Out check; $hands = $LASTEXITCODE
-          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "It never closed" }
+          if (-not $p.WaitForExit(200000)) { $p.Kill(); throw "It never closed" }
           if ($p.ExitCode) { throw "donk_check failed" }
           if ($hands) { throw "Using the window by hand failed" }
       - name: Host compatibility (pluginval)

@@ -375,7 +375,8 @@ $('hero').onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.p
 
 let popTimer;
 const popIn = () => { clearTimeout(popTimer); $('pop').hidden = false; };
-const popOut = () => { clearTimeout(popTimer); popTimer = setTimeout(() => { $('pop').hidden = true; }, 420); };
+// A finger leaves at once, so it gets longer to reach the slider.
+const popOut = (ev) => { clearTimeout(popTimer); popTimer = setTimeout(() => { $('pop').hidden = true; }, ev && ev.pointerType === 'touch' ? 2600 : 420); };
 for (const id of ['mutate', 'pop']) { $(id).onpointerenter = popIn; $(id).onpointerleave = popOut; }
 $('mutate').onfocus = () => { if (ui.classList.contains('keys')) popIn(); }; $('mutate').onblur = popOut; $('amt').onfocus = popIn; $('amt').onblur = popOut;
 const setAmount = (v) => { S.amt = clamp(v, 0.05, 1); draw(); };

@@ -33,11 +33,12 @@ $form = @"
 Add-Type -AssemblyName System.Windows.Forms
 `$f = New-Object System.Windows.Forms.Form -Property @{ Text = 'Drop here'; StartPosition = 'Manual'; Left = 690; Top = 60; Width = 300; Height = 300; TopMost = `$true; AllowDrop = `$true }
 `$f.Add_DragEnter({ `$_.Effect = 'Copy' }); `$f.Add_DragDrop({ `$_.Data.GetData('FileDrop') | Set-Content '$dropped' })
-`$t = New-Object System.Windows.Forms.Timer -Property @{ Interval = 45000; Enabled = `$true }; `$t.Add_Tick({ `$f.Close() })
+`$f.Add_Shown({ Set-Content '$Out\waiting' 'yes' }); `$t = New-Object System.Windows.Forms.Timer -Property @{ Interval = 150000; Enabled = `$true }; `$t.Add_Tick({ `$f.Close() })
 [System.Windows.Forms.Application]::Run(`$f)
 "@
-$target = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-STA', '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($form)))
-Start-Sleep 6
+$target = Start-Process powershell -PassThru -NoNewWindow -ArgumentList '-STA', '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($form)))
+for ($i = 0; $i -lt 60 -and -not (Test-Path "$Out\waiting"); $i++) { Start-Sleep 1 }
+Start-Sleep 1; Photo 'start'
 "under the mouse: $([Hands]::At(330, 400))"
 Click 92 366; Click 92 452
 $focus = [Hands]::Focus(); "keyboard after clicking: $focus"
@@ -45,11 +46,18 @@ Click 330 400; Photo 'rolled'
 Move-To 568 366; Press
 for ($i = 1; $i -le 40; $i++) { Move-To (568 + 6.8 * $i) (366 - 3.5 * $i) }
 Photo 'dragging'; Start-Sleep -Milliseconds 500; Release; Start-Sleep 3; Photo 'dropped'
+# The web view never hears the mouse button come up after a drag. It must still work afterwards.
+Click 92 366; Click 345 99; Photo 'still rolls'
+Click 568 452; Start-Sleep 3; Photo 'saving'
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2
+$saved = Get-ChildItem "$([Environment]::GetFolderPath('MyDocuments'))\Bloody Racket\Donk\Saved" -Filter *.wav -ErrorAction SilentlyContinue
 if (-not $target.HasExited) { $target.Kill() }
+Set-Content "$Out\done" 'done'
 $bad = $false
 if (Test-Path $dropped) {
   $f = Get-Content $dropped | Select-Object -First 1; $n = (Get-Item $f).Length
   "ok    dragged out $f, $n bytes"; if ($n -lt 2000) { $bad = $true }
 } else { "FAIL  nothing arrived in the other program"; $bad = $true }
 if ($focus -match 'Chrome|Edge|WebView') { "FAIL  the page kept the keyboard"; $bad = $true } else { "ok    the keyboard went back to the host" }
+if ($saved) { "ok    saved $($saved[0].Name), $($saved[0].Length) bytes" } else { "FAIL  Save As saved nothing"; $bad = $true }
 if ($bad) { exit 1 }
