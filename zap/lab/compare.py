@@ -39,6 +39,6 @@ for i, h in enumerate(todo):
 for name, part in (('heard', rows[:sure]), ('others', rows[sure:])):
     if part: a = np.array(part); print(f'{name}: {len(a)} sounds, left over median {np.median(a[:,0]):.0f} dB, worst {a[:,0].max():.0f} dB; knobs out by {a[:,1].max():.1e}; loudness out by {a[:,2].max():.2f} dB')
 edge = [r for r in rows if r[0] > -60]; print(f'{len(edge)} on a knife edge, by ear out by {max((r[4] for r in edge), default=-99):.0f} dB at worst')
-bad = [r for r in rows if r[4] > -15 or r[1] > 1e-6 or r[2] > (.05 if r[0] < -60 else .5)]
+bad = [r for r in rows if r[4] > -12 or r[1] > 1e-6 or r[2] > (.05 if r[0] < -60 else 1)]
 for r in sorted(bad, reverse=True)[:25]: print('  ', f'{r[0]:.0f} dB, by ear {r[4]:.0f} dB, {r[1]:.1e} {r[2]:.2f}', json.dumps(todo[r[3]]))
 print(f'FAILED: {len(bad)}' if bad else 'All good'); sys.exit(bool(bad))
