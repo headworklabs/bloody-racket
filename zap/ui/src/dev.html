@@ -1,0 +1,24 @@
+<meta name="claude:search" content="Zap Dev: a playable laser and bleep synth in the browser. Pick one of six engines and a type, hit the big yellow starburst, roll and mutate new sounds, browse 176 presets, turn eight knobs, then play it from an on-screen keyboard or over a test beat. Bright blue comic-book look with sun rays, printed dots and a red streak that draws each sound.">
+<style>
+html,body{overflow:auto;overflow-x:clip}
+body{background:#101116;color:#fff;font:500 16px/1.4 "Barlow Semi Condensed","Arial Narrow",sans-serif}
+#rig{position:relative;margin:24px auto 0;overflow:hidden}
+#strip{max-width:660px;margin:18px auto 40px;padding:0 10px}
+#strip p{margin:12px 0 0;color:#c3c8d6;max-width:70ch}
+#strip .row{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+#strip button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:none}
+#strip .row button{flex:none;height:44px;padding:0 20px;border-radius:99px;background:#1463c9;font-weight:700}
+#strip .row button[aria-pressed=true]{background:#ffe01c;color:#0b0b0d}
+#keys{position:relative;height:120px;display:flex;gap:2px}
+#keys button{flex:1;background:#fff;color:#0b0b0d;position:relative;display:flex;align-items:flex-end;justify-content:center;padding:0 0 6px;font-size:14px;font-weight:700}
+#keys button.black{position:absolute;top:0;height:74px;background:#0b0b0d;color:#fff;z-index:1;box-shadow:0 0 0 2px #101116}
+#keys button.down{background:#ffe01c;color:#0b0b0d}
+#strip button:focus-visible{outline:3px solid #ffe01c;outline-offset:2px}
+</style>
+<!--split-->
+<div id="rig">@@UI@@</div>
+<div id="strip">
+  <div class="row"><button id="beat" aria-pressed="false">Play a beat</button><button id="delay" aria-pressed="false">Test delay</button><span>All six engines, 130 BPM.</span></div>
+  <div id="keys" role="group" aria-label="Test keyboard"></div>
+  <p>This strip is only for trying Zap out here. It is not part of the plugin. Your computer keys work too: A is C3, W is C#3, and so on. Hold Shift to hit softer.</p>
+</div>

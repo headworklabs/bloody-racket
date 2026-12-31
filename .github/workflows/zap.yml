@@ -1,0 +1,171 @@
+name: Zap for Windows
+on:
+  push:
+    branches: [main, "zap-**"]
+    paths: ["zap/engine/**", "zap/plugin/**", "zap/ui/**", "zap/lab/**", ".github/workflows/zap.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: zap-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BLOOD_VERSION: "0.0.28"
+  BLOOD_SHA256: "096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b"
+jobs:
+  page:
+    name: Sound and window
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Blood
+        run: |
+          curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/SHA256SUMS.txt"
+          sha256sum --ignore-missing -c SHA256SUMS.txt
+          mkdir -p ~/blood && tar xzf blood-*.tar.gz -C ~/blood
+          dirname "$(find ~/blood -name blood -type f | head -1)" >> "$GITHUB_PATH"
+          sudo apt-get install -y lld >/dev/null
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - name: Test the engine
+        working-directory: zap/engine
+        run: |
+          node ../lab/tables.js | diff - recipes.blood
+          node ../lab/tables.js dials | diff - ../plugin/src/Dials.h
+          blood test --release --timeout=300
+          blood build . --emit cdylib --emit-header zap.h -o zap-engine.so
+      - name: Every sound James has heard still sounds the same
+        run: |
+          pip install numpy
+          python3 zap/lab/golden.py zap/engine/zap-engine.so
+          python3 zap/lab/compare.py zap/engine/zap-engine.so 1500
+      - name: Torture the engine
+        run: python3 zap/lab/torture.py zap/engine/zap-engine.so 60
+      - name: Build the page and press every control
+        run: |
+          python3 zap/ui/build.py
+          pip install playwright && playwright install --with-deps chromium
+          python3 zap/ui/check.py
+      - uses: actions/upload-artifact@v7
+        with: { name: page, path: zap/ui/dist/, if-no-files-found: error }
+  abuse:
+    name: Ten Zaps at once
+    needs: page
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { sanitizer: [thread, address, realtime] }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with: { name: page, path: zap/ui/dist }
+      - name: Install Blood and Clang
+        run: |
+          curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/SHA256SUMS.txt"
+          sha256sum --ignore-missing -c SHA256SUMS.txt
+          mkdir -p ~/blood && tar xzf blood-*.tar.gz -C ~/blood
+          dirname "$(find ~/blood -name blood -type f | head -1)" >> "$GITHUB_PATH"
+          sudo apt-get update >/dev/null && sudo apt-get install -y lld ninja-build clang-20 libclang-rt-20-dev libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libwebkit2gtk-4.1-dev libgtk-3-dev >/dev/null
+      - name: Pull them about while watching for ${{ matrix.sanitizer }} faults
+        run: |
+          (cd zap/engine && blood build . --emit cdylib --emit-header zap.h -o zap-engine.so)
+          cmake -S zap/plugin -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 "-DZAP_ENGINE=$PWD/zap/engine/zap-engine.so" -DZAP_SANITIZE=${{ matrix.sanitizer }}
+          cmake --build build --target zap_abuse
+          sudo sysctl -w vm.mmap_rnd_bits=28
+          timeout 300 "$(find build -name zap_abuse -type f | head -1)" 60 10
+  vst3:
+    needs: page
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+      - name: Find Visual Studio and Clang
+        run: |
+          $vs = & "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module (Join-Path $vs "Common7\Tools\Microsoft.VisualStudio.DevShell.dll")
+          $before = $env:PATH -split ';'
+          Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          $env:PATH -split ';' | Where-Object { $_ -and $before -notcontains $_ } | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+          foreach ($v in "INCLUDE","LIB","LIBPATH","WindowsSdkDir","WindowsSDKVersion","VCToolsInstallDir") {
+            $x = [Environment]::GetEnvironmentVariable($v); if ($x) { "$v=$x" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append }
+          }
+          "C:\Program Files\LLVM\bin" | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+          & "C:\Program Files\LLVM\bin\clang.exe" --version
+      - name: Install Blood
+        run: |
+          $base = "https://github.com/anomalyco/blood/releases/download/v$env:BLOOD_VERSION"
+          $zip = "$env:RUNNER_TEMP\blood-$env:BLOOD_VERSION-windows-x86_64.zip"
+          Invoke-WebRequest "$base/blood-$env:BLOOD_VERSION-windows-x86_64.zip" -OutFile $zip
+          Invoke-WebRequest "$base/SHA256SUMS.txt" -OutFile "$env:RUNNER_TEMP\SHA256SUMS.txt"
+          if ((Get-FileHash $zip).Hash -ne $env:BLOOD_SHA256) { throw "Blood's checksum has changed" }
+          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/v$env:BLOOD_VERSION/tools/install/install.ps1" -OutFile "$env:RUNNER_TEMP\install.ps1"
+          & "$env:RUNNER_TEMP\install.ps1" -ArchivePath $zip -ChecksumsPath "$env:RUNNER_TEMP\SHA256SUMS.txt" -InstallRoot "C:\blood" -NoPathUpdate
+          "C:\blood\bin" | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+          C:\blood\bin\blood.exe --version
+      - name: Test the engine
+        working-directory: zap/engine
+        run: blood test --release --timeout=300
+      - name: Build the engine
+        working-directory: zap/engine
+        run: |
+          blood build . --emit cdylib --emit-header zap.h -o zap-engine.dll
+          if ($LASTEXITCODE) { exit 1 }
+          Get-Item zap-engine.dll
+      - uses: actions/download-artifact@v7
+        with: { name: page, path: zap/ui/dist }
+      - name: Get WebView2's loader
+        run: nuget install Microsoft.Web.WebView2 -Version 1.0.3485.44 -OutputDirectory webview2
+      - name: Build the plugin
+        run: |
+          cmake -S zap/plugin -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$($PWD.Path -replace '\\','/')/webview2" "-DZAP_ENGINE=$($PWD.Path -replace '\\','/')/zap/engine/zap-engine.dll"
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build build
+      - name: Play it
+        run: |
+          Get-ChildItem build\Zap_artefacts\Release\VST3 -Recurse -File | ForEach-Object { "$($_.Length)  $($_.FullName)" }
+          & (Get-ChildItem build -Recurse -Filter zap_check.exe | Select-Object -First 1).FullName build\Zap_artefacts\Release\VST3\Zap.vst3
+      - name: Open projects saved by older versions
+        run: |
+          $check = (Get-ChildItem build -Recurse -Filter zap_check.exe | Select-Object -First 1).FullName
+          foreach ($d in Get-ChildItem zap\lab\projects -Directory) { "from $($d.Name)"; & $check build\Zap_artefacts\Release\VST3\Zap.vst3 --projects $d.FullName; if ($LASTEXITCODE) { exit 1 } }
+      - name: Ten Zaps at once
+        run: '& (Get-ChildItem build -Recurse -Filter zap_abuse.exe | Select-Object -First 1).FullName 30 10'
+      - name: Use its window by hand
+        run: |
+          New-Item -ItemType Directory -Force check | Out-Null
+          $env:ZAP_HOLD = "150"; $env:ZAP_SHOWN = "$PWD\check\shown.txt"
+          $p = Start-Process (Get-ChildItem build -Recurse -Filter zap_check.exe | Select-Object -First 1).FullName -PassThru -NoNewWindow -ArgumentList 'build\Zap_artefacts\Release\VST3\Zap.vst3','check'
+          $null = $p.Handle
+          for ($i = 0; $i -lt 90 -and -not (Test-Path $env:ZAP_SHOWN); $i++) { Start-Sleep 1 }
+          Start-Sleep 2
+          powershell -NoProfile -ExecutionPolicy Bypass -File zap\plugin\hands.ps1 -Out check; $hands = $LASTEXITCODE
+          if (-not $p.WaitForExit(200000)) { $p.Kill(); throw "It never closed" }
+          if ($p.ExitCode) { throw "zap_check failed" }
+          if ($hands) { throw "Using the window by hand failed" }
+      - name: Host compatibility (pluginval)
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip pluginval
+          $p = Start-Process pluginval\pluginval.exe -Wait -PassThru -NoNewWindow -ArgumentList '--strictness-level','10','--validate-in-process','--output-dir','check','--validate','build\Zap_artefacts\Release\VST3\Zap.vst3'
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Zap-VST3-Windows
+          path: |
+            build/Zap_artefacts/Release/VST3/
+            !build/Zap_artefacts/Release/VST3/*.exp
+            !build/Zap_artefacts/Release/VST3/*.lib
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: check
+          path: check/
+          if-no-files-found: ignore

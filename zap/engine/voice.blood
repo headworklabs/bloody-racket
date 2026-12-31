@@ -1,0 +1,455 @@
+/// The Zap voice: one sound, mono. Everything that can alias runs at about 176 kHz whatever the project's rate.
+namespace zap
+
+/// Steps between two looks at the gesture, and how many samples are made at a time.
+const BLOCK: u64 = 8
+const CHUNK: u64 = 64
+/// The filter that comes back down to the project's rate, and how much of the past it needs.
+const TAPS: u64 = 95
+const PAST: u64 = 94
+const MIDDLE: u64 = 47
+
+/// How loud the raw parts of a sound are. A voice needs these before it starts, so they are measured beforehand.
+@derive(Copy)
+pub struct Measure {
+    /// Highest peak of the sound itself, before any metal is mixed in.
+    pub dry: f64 = 1.0
+    /// Highest peak of the ringing metal.
+    pub ring: f64 = 1.0
+    /// Highest peak of the finished mix.
+    pub peak: f64 = 1.0
+    /// How far to turn it down so that every sound seems as loud as the next.
+    pub level: f64 = 0.5
+}
+
+/// The moving parts of one layer.
+@derive(Copy)
+priv struct Strand {
+    ph: f64 = 0.0
+    mp: f64 = 0.0
+    z1: f64 = 0.0
+    z2: f64 = 0.0
+    b1: f64 = 0.0
+    b2: f64 = 0.0
+    held: f64 = 0.0
+    wait: f64 = 0.0
+    w: f64 = 100.0
+    aw: f64 = 0.0
+    dcx: f64 = 0.0
+    dcy: f64 = 0.0
+    noise: Dice = Dice { a: 1 }
+}
+
+/// Two sines a hair apart, turned a step at a time.
+@derive(Copy)
+priv struct Bell {
+    from: u64 = 0
+    e: f64 = 0.0
+    k: f64 = 0.0
+    s1: f64 = 0.0
+    c1: f64 = 0.0
+    s2: f64 = 0.0
+    c2: f64 = 0.0
+    ds1: f64 = 0.0
+    dc1: f64 = 1.0
+    ds2: f64 = 0.0
+    dc2: f64 = 1.0
+}
+
+pub struct Voice {
+    p: Patch
+    sr: f64
+    pub active: bool = false
+    /// Samples at the project's rate for each one here, the other way up.
+    over: u64 = 4
+    sro: f64 = 176400.0
+    /// Length in samples, then in steps of the faster rate, then of the sounding part alone.
+    n: u64 = 0
+    n_over: u64 = 0
+    body: f64 = 0.0
+    body_sr: f64 = 0.0
+    i: u64 = 0
+    s: u64 = 0
+    next_at: u64 = 0
+    strands: [Strand; 9] = [Strand {}; 9]
+    bells: [Bell; 10] = [Bell {}; 10]
+    line: [f32; 160] = [0.0; 160]
+    fir: [f32; 96] = [0.0; 96]
+    ready: [f32; 64] = [0.0; 64]
+    ready_at: u64 = 0
+    ready_n: u64 = 0
+    // Worked out once, at the start.
+    fast: f64 = 0.0
+    shut: f64 = 1.0
+    index: f64 = 0.0
+    fixed: f64 = 0.0
+    res: f64 = 1.0
+    drive: f64 = 1.0
+    drive_trim: f64 = 1.0
+    hold: f64 = 0.0
+    dc: f64 = 0.9993
+    hiss: f64 = 0.0
+    tone: f64 = 1.0
+    rough: f64 = 1.0
+    m: f64 = 0.0
+    dry: f64 = 1.0
+    wet: f64 = 0.0
+    push: f64 = 1.0
+    soft_c: f64 = 0.0
+    soft_y: f64 = 0.0
+    /// How much faster than 44.1 kHz this runs. Exactly 1 there.
+    faster: f64 = 1.0
+    // Playing it.
+    gain: f64 = 1.0
+    tail: f64 = 0.0
+    letting_go: f64 = 1.0
+    let_step: f64 = 0.0
+    choke: f64 = 1.0
+    choke_step: f64 = 0.0
+}
+
+/// A sine from a phase in turns. Good to nine decimal places.
+@inline
+priv fn sine(turns: f64) -> f64 {
+    let x = turns - std.f64.floor(turns + 0.5)
+    let f = if x > 0.25 { 0.5 - x } else if x < -0.25 { -0.5 - x } else { x }
+    let y = f * TAU
+    let q = y * y
+    y * (1.0 + q * (-0.16666666666666666 + q * (0.008333333333333333 + q * (-0.0001984126984126984 + q * (0.0000027557319223985893 + q * (-0.000000025052108385441720 + q * 0.00000000016059043836821613))))))
+}
+
+/// Rounds the corner of a jump, so that a sawtooth or a pulse does not alias.
+@inline
+priv fn corner(t: f64, dt: f64) -> f64 {
+    if t < dt {
+        let x = t / dt
+        x + x - x * x - 1.0
+    } else if t > 1.0 - dt {
+        let x = (t - 1.0) / dt
+        x * x + x + x + 1.0
+    } else { 0.0 }
+}
+
+@inline
+priv fn wrap(x: f64) -> f64 { x - std.f64.floor(x) }
+
+/// The filter for coming back down. It sits at the same share of the faster rate whatever that is.
+priv fn taps() -> [f32; 96] {
+    let raw: [f64; 96] = [0.0; 96]
+    let fc = 0.5 / 4.0 * 0.92
+    let sum: f64 = 0.0
+    for i in 0..TAPS {
+        let m = i.to_f64() - 47.0
+        let at = i.to_f64() / 94.0
+        let w = 0.42 - 0.5 * std.f64.cos(TAU * at) + 0.08 * std.f64.cos(2.0 * TAU * at)
+        raw[i] = (if i == MIDDLE { 2.0 * fc } else { std.f64.sin(TAU * fc * m) / (PI * m) }) * w
+        sum += raw[i]
+    }
+    let out: [f32; 96] = [0.0; 96]
+    for i in 0..TAPS { out[i] = (raw[i] / sum).to_f32() }
+    out
+}
+
+/// Builds a voice that is ready to start. `seed` is the sound's own, which its noise grows from.
+pub fn Voice.of(move p: Patch, sr: f64, seed: u64, know: Measure) -> Voice {
+    let over: u64 = if sr > 150000.0 { 1 } else if sr > 75000.0 { 2 } else { 4 }
+    let sro = sr * over.to_f64()
+    let faster = sr / 44100.0
+    let pace = sro / 176400.0
+    let n = std.f64.ceil(p.len * sr).to_u64() + (220.0 * faster).to_u64()
+    let body = whole(p.len * sro)
+    let acid = p.o.acid
+    let drive = 1.0 + p.dirt * p.dirt * 26.0
+    let v = Voice {
+        sr, over, sro, n, body, faster
+        active: true
+        n_over: n * over
+        body_sr: p.len * sr
+        fir: taps()
+        fast: 1.0 - std.f64.exp(-1.0 / (0.00025 * sro / BLOCK.to_f64()))
+        shut: least(0.0015 * sro, body * 0.1)
+        index: std.f64.pow(p.clang, 1.5) * 7.0
+        fixed: if acid { hz(p.still) } else { 0.0 }
+        res: if acid { mix(1.2, 0.035, std.f64.pow(p.bite, 0.8)) } else { 1.0 }
+        drive
+        drive_trim: 1.0 / std.f64.tanh(least(drive, 3.0))
+        hold: if p.dirt > 0.5 { (1.0 + (p.dirt - 0.5) * 26.0) * pace } else { 0.0 }
+        dc: std.f64.pow(0.9993, 1.0 / pace)
+        // White noise gets quieter in any one band as the rate goes up. The filtered hiss already allows for that.
+        hiss: std.f64.pow(p.fizz, 1.3) * (if acid { std.f64.sqrt(pace) } else { 1.0 })
+        tone: std.f64.pow(1.0 - p.fizz, 0.7)
+        rough: least(1.0, p.dirt * 5.0)
+        m: if acid { 1.0 } else { least(1.0, p.bite * 1.6) }
+        dry: if p.mode_n > 0 { (1.0 - (if p.o.struck { 0.62 } else { 0.5 }) * p.bank) / know.dry } else { 1.0 }
+        wet: if p.mode_n > 0 { p.bank * 1.05 / know.ring } else { 0.0 }
+        push: 1.0 + p.dirt * p.dirt * 8.0
+        soft_c: 1.0 - std.f64.exp(-TAU * 16000.0 * std.f64.pow(2.0, -3.6 * p.soft) / sr)
+        p
+    }
+    for l in 0..v.p.layer_n {
+        let start = hz(v.p.at(0.0, l).n)
+        v.strands[l] = Strand { w: start, noise: Dice.of((seed + l * 101 + 977).to_f64()) }
+    }
+    for i in 0..v.p.mode_n {
+        let m = v.p.modes[i]
+        let w = TAU * hz(m.n) / sr
+        let a = m.ph * TAU
+        let b = w * (1.0 + m.beat)
+        v.bells[i] = Bell {
+            from: whole(m.on * v.body_sr).to_u64()
+            e: m.g
+            k: std.f64.exp(-6.9 / (m.t * sr))
+            s1: std.f64.sin(a), c1: std.f64.cos(a), s2: std.f64.sin(a), c2: std.f64.cos(a)
+            ds1: std.f64.sin(w), dc1: std.f64.cos(w), ds2: std.f64.sin(b), dc2: std.f64.cos(b)
+        }
+    }
+    v
+}
+
+/// Adds the next 64 steps of one layer to `out`.
+priv fn Voice.strand(mut v: Voice, l: u64, mut out: [f32; 64]) {
+    let z = v.strands[l]
+    let acid = v.p.o.acid
+    let tri = v.p.o.tri
+    let saw = v.p.saw || (acid && v.p.x[3] > 0.4)
+    let ring = if v.p.o.ring > 0.0 { v.p.o.ring } else { 0.2 }
+    let ratio = v.p.ratio
+    let width = v.p.width
+    let level = v.p.layers[l].g
+    let hiss = v.hiss
+    let m = v.m
+    let nk = 1.0 / v.p.q
+    let opening = 1.5 + v.p.bite * v.p.bite * 26.0
+    let at: u64 = 0
+    while at < CHUNK {
+        let s = v.s + at
+        if s >= v.n_over { break }
+        let where = s.to_f64()
+        let over = where >= v.body
+        let g = v.p.at(least(1.0, where / v.body), l)
+        let end = if over { 0.0 } else { least(1.0, (v.body - where) / v.shut) }
+        let to = clip(hz(g.n), 20.0, 17500.0)
+        // Three semitones or more is a jump. Exactly three must not depend on how a sum happened to round.
+        let leap = std.f64.log2(to / z.w).abs() > 0.2499
+        if leap { z.w = to }
+        let dw = (to - z.w) / BLOCK.to_f64()
+        let loud = z.aw + ((if over { 0.0 } else { g.a * end }) - z.aw) * v.fast
+        let da = (loud - z.aw) / BLOCK.to_f64()
+        let w = z.w
+        let index = least(v.index * (ring + (1.0 - ring) * g.u), most(0.0, (v.sro * 0.4 - w) / (w * ratio) - 1.0))
+        let fm = index > 0.001
+        // Bite opens a low-pass that follows the pitch. Acid sweeps it over a still note instead.
+        let cg = std.f64.tan(PI * clip(if acid { w } else { w * opening }, 30.0, 20000.0) / v.sro)
+        let cd = 1.0 / (1.0 + cg * (cg + v.res))
+        let ng = std.f64.tan(PI * least(w, 19000.0) / v.sro)
+        let nd = 1.0 / (1.0 + ng * (ng + nk))
+        let n_gain = std.f64.sqrt(v.sro / 2.0 / (w * 1.57 / v.p.q)) * 0.5 * nk * hiss * 1.6
+        for j in at..at + BLOCK {
+            let dt = (if acid { v.fixed } else { z.w }) / v.sro
+            z.mp = wrap(z.mp + dt * ratio)
+            let bend = if fm { index * sine(z.mp) } else { 0.0 }
+            z.ph = wrap(z.ph + dt + (if m > 0.0 && !tri { bend * dt * ratio * 0.35 } else { 0.0 }))
+            let y = if acid { 0.0 } else { sine(z.ph + bend / TAU) }
+            if m > 0.0 {
+                let r = if tri { 4.0 * (z.ph - 0.5).abs() - 1.0 } else if saw { 2.0 * z.ph - 1.0 - corner(z.ph, dt) } else { (if z.ph < width { 1.0 } else { -1.0 }) + 1.0 - 2.0 * width + corner(z.ph, dt) - corner(wrap(z.ph + 1.0 - width), dt) }
+                if acid { r += hiss * (z.noise.next() * 2.0 - 1.0) }
+                let hp = (r - (cg + v.res) * z.z1 - z.z2) * cd
+                let bp = cg * hp + z.z1
+                let lp = cg * bp + z.z2
+                z.z1 = cg * hp + bp
+                z.z2 = cg * bp + lp
+                y = if acid { lp } else { y * (1.0 - m) + lp * m }
+            }
+            if hiss > 0.0 && !acid {
+                let hp = (z.noise.next() * 2.0 - 1.0 - (ng + nk) * z.b1 - z.b2) * nd
+                let bp = ng * hp + z.b1
+                let lp = ng * bp + z.b2
+                z.b1 = ng * hp + bp
+                z.b2 = ng * bp + lp
+                y = y * v.tone + bp * n_gain
+            }
+            if v.rough > 0.005 { y = y + (std.f64.tanh(y * v.drive) * v.drive_trim - y) * v.rough }
+            // Dirt past halfway also holds samples, on purpose. That grit is the only aliasing in the voice.
+            if v.hold > 0.0 {
+                z.wait -= 1.0
+                if z.wait <= 0.0 {
+                    z.held = y
+                    z.wait += v.hold
+                }
+                y = z.held
+            }
+            z.dcy = y - z.dcx + v.dc * z.dcy
+            z.dcx = y
+            out[j] = out[j] + (z.dcy * z.aw * level).to_f32()
+            z.aw += da
+            z.w += dw
+        }
+        z.w = to
+        z.aw = loud
+        at += BLOCK
+    }
+    v.strands[l] = z
+}
+
+/// Makes the next few samples and leaves them in `ready`.
+priv fn Voice.fill(mut v: Voice) {
+    for i in 0..PAST { v.line[i] = v.line[i + CHUNK] }
+    let fresh: [f32; 64] = [0.0; 64]
+    if v.s < v.n_over { for l in 0..v.p.layer_n { v.strand(l, mut fresh) } }
+    for i in 0..CHUNK { v.line[PAST + i] = fresh[i] }
+    v.s += CHUNK
+    v.ready_n = 0
+    v.ready_at = 0
+    while v.next_at + MIDDLE < v.s {
+        let from = v.next_at + PAST + CHUNK - MIDDLE - v.s
+        let sum = std.simd.f32x8.splat(0.0)
+        for j in 0..12 { sum = std.simd.f32x8.fma(std.simd.f32x8.load_slice(v.line, from + j * 8), std.simd.f32x8.load_slice(v.fir, j * 8), sum) }
+        let lanes = std.simd.f32x8.to_array(sum)
+        v.ready[v.ready_n] = (lanes[0] + lanes[4]) + (lanes[1] + lanes[5]) + (lanes[2] + lanes[6]) + (lanes[3] + lanes[7])
+        v.ready_n += 1
+        v.next_at += v.over
+    }
+}
+
+/// The metal alone, at sample `i`.
+@inline
+priv fn Voice.ringing(mut v: Voice) -> f64 {
+    let sum: f64 = 0.0
+    let i = v.i
+    let ramp = 90.0 * v.faster
+    for m in 0..v.p.mode_n {
+        let b = v.bells[m]
+        if i < b.from { continue }
+        let on = (i - b.from).to_f64() / ramp
+        sum += (b.s1 + 0.8 * b.s2) * b.e * (if on < 1.0 { on } else { 1.0 })
+        b.e = b.e * b.k
+        let s1 = b.s1 * b.dc1 + b.c1 * b.ds1
+        b.c1 = b.c1 * b.dc1 - b.s1 * b.ds1
+        b.s1 = s1
+        let s2 = b.s2 * b.dc2 + b.c2 * b.ds2
+        b.c2 = b.c2 * b.dc2 - b.s2 * b.ds2
+        b.s2 = s2
+        v.bells[m] = b
+    }
+    let p = i.to_f64() / v.body_sr
+    sum * (if p >= 1.0 { 0.0 } else if p > 0.6 { std.f64.cos(PI / 2.0 * (p - 0.6) / 0.4) } else { 1.0 })
+}
+
+/// The next sample of the sound itself, before any metal.
+@inline
+priv fn Voice.raw(mut v: Voice) -> f64 {
+    while v.ready_at >= v.ready_n { v.fill() }
+    let y = v.ready[v.ready_at].to_f64()
+    v.ready_at += 1
+    y
+}
+
+/// Mixes in the metal, and dulls it when it was hit softly.
+@inline
+priv fn Voice.blend(mut v: Voice, dry: f64, ring: f64) -> f64 {
+    let y = if v.p.mode_n > 0 { std.f64.tanh((dry * v.dry + ring * v.wet) * v.push) } else { dry }
+    if v.p.soft > 0.0 {
+        v.soft_y = v.soft_y + (y - v.soft_y) * v.soft_c
+        y = v.soft_y
+    }
+    y
+}
+
+/// How much is left of the end when `tail`, 0 to 1, of it is faded. 0 is hard, exactly as made.
+@inline
+priv fn fade(p: f64, tail: f64) -> f64 {
+    if tail > 0.0 && p > 1.0 - tail { 0.5 + 0.5 * std.f64.cos(PI * least(1.0, (p - 1.0 + tail) / tail)) } else { 1.0 }
+}
+
+@inline
+pub fn Voice.step(mut v: Voice) -> f32 {
+    if !v.active { return 0.0 }
+    let dry = v.raw()
+    let ring = if v.p.mode_n > 0 { v.ringing() } else { 0.0 }
+    let y = v.blend(dry, ring) * v.gain
+    // Ends on true silence.
+    let left = (v.n - 1 - v.i).to_f64() / (60.0 * v.faster)
+    if left < 1.0 { y = y * left }
+    if v.tail > 0.0 { y = y * fade(v.i.to_f64() / v.body_sr, v.tail) }
+    if v.let_step > 0.0 {
+        y = y * (0.5 - 0.5 * std.f64.cos(PI * v.letting_go))
+        v.letting_go -= v.let_step
+        if v.letting_go <= 0.0 { v.active = false }
+    }
+    if v.choke_step > 0.0 {
+        y = y * v.choke * v.choke
+        v.choke -= v.choke_step
+        if v.choke <= 0.0 { v.active = false }
+    }
+    v.i += 1
+    if v.i >= v.n { v.active = false }
+    y.to_f32()
+}
+
+/// Fades out over `seconds`, because the key was let go. A second letting go changes nothing.
+pub fn Voice.release(mut v: Voice, seconds: f64) {
+    if v.let_step <= 0.0 { v.let_step = 1.0 / (most(0.003, seconds) * v.sr) }
+}
+
+/// Gets out of the way of the next sound within 4 ms.
+pub fn Voice.cut(mut v: Voice) {
+    if v.choke_step <= 0.0 { v.choke_step = 1.0 / (0.004 * v.sr) }
+}
+
+/// Adds a block of this voice to `out`, sliding its gain by `slope` a sample.
+pub fn Voice.add(mut v: Voice, from: f32, slope: f32, mut out: [f32]) {
+    for j in 0..out.len() {
+        if !v.active { return }
+        out[j] = out[j] + v.step() * (from + slope * j.to_f32())
+    }
+}
+
+/// Plays a whole sound to itself and reports how loud its parts are.
+pub fn measure(move p: Patch, sr: f64, seed: u64) -> Measure {
+    let v = Voice.of(move p, sr, seed, Measure {})
+    let n = v.n
+    let y: Vec<f32> = Vec.filled(n, 0.0)
+    let out = Measure { dry: 0.0, ring: 0.0, peak: 0.0 }
+    let metal = v.p.mode_n > 0
+    let ring: Vec<f32> = Vec.filled(if metal { n } else { 0 }, 0.0)
+    for i in 0..n {
+        let d = v.raw()
+        y[i] = d.to_f32()
+        out.dry = most(out.dry, d.abs())
+        if metal {
+            let r = v.ringing()
+            ring[i] = r.to_f32()
+            out.ring = most(out.ring, r.abs())
+        }
+        v.i += 1
+    }
+    if out.dry <= 0.0 { out.dry = 1.0 }
+    if out.ring <= 0.0 { out.ring = 1.0 }
+    if metal {
+        v.dry = v.dry / out.dry
+        v.wet = v.wet / out.ring
+    }
+    for i in 0..n {
+        let d = v.blend(y[i].to_f64(), if metal { ring[i].to_f64() } else { 0.0 })
+        y[i] = d.to_f32()
+        out.peak = most(out.peak, d.abs())
+    }
+    if out.peak <= 0.0 { out.peak = 1.0 }
+    // How loud it seems over its loudest 50 ms, so that a 3 kHz beep does not take your head off next to a low growl.
+    let win = whole(sr * 0.05).to_u64()
+    let c = 1.0 - std.f64.exp(-TAU * 900.0 / sr)
+    let lp: f64 = 0.0
+    let sum: f64 = 0.0
+    let best: f64 = 0.0
+    for i in 0..n {
+        let x = y[i].to_f64() * 0.891 / out.peak
+        lp += (x - lp) * c
+        let q = (x - lp * 0.72) * (x - lp * 0.72)
+        y[i] = q.to_f32()
+        sum += q
+        if i >= win { sum -= y[i - win].to_f64() }
+        best = most(best, sum)
+    }
+    out.level = clip(0.135 / std.f64.sqrt(most(best, 0.000000001) / win.to_f64()), 0.12, 0.95)
+    out
+}

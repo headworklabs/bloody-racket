@@ -1,6 +1,6 @@
 # House rules
 
-How a Bloody Racket synth looks, behaves and talks. Written 30 December 2026, from designing Donk.
+How a Bloody Racket synth looks, behaves and talks. Written 30 December 2026, from designing Donk. Updated the next day, after Zap.
 
 **The idea:** same bones, different skin. Someone who knows Donk should be able to use Zap straight away, and still see at a glance that it's a different animal.
 
@@ -12,8 +12,6 @@ How a Bloody Racket synth looks, behaves and talks. Written 30 December 2026, fr
 | How Roll, Mutate, history, presets, locks and knobs behave | The signature effect on the main button |
 | Sizes, spacing and text sizes | Shape and background of the main button |
 | Wording | Icon drawing style |
-
-Lines marked **(proposed)** are carried over from Donk by assumption. They haven't been tested on a second synth, so Zap can overrule them.
 
 ## 1. Principles
 
@@ -31,8 +29,9 @@ Lines marked **(proposed)** are carried over from Donk by assumption. They haven
 Top to bottom, in this order:
 
 1. **Title** on the left, **mode switch** on the right.
-2. **Main choice** as tabs (Donk: the Engine). A full-width line runs beneath, and the active tab sits on it.
-3. **Second choice** directly under the line (Donk: the Type).
+2. **Main choice** as tabs (the Engine). A full-width line runs beneath, and the active tab sits on it.
+3. **Second choice** directly under the line (the Type).
+   - A synth may join these two rows into one ruled table, as Zap does. Same order, same places.
 4. **The hero button**, dead centre, with room around it.
    - Left: make something new. Roll on top, Mutate beneath.
    - Right: take it away. Drag into the project on top, Save As beneath.
@@ -85,11 +84,20 @@ Weight comes from fill, not from size alone. Each level gets one treatment, and 
 **Knobs**
 - Show the name and the real value beside the knob, always.
 - A small tick marks where the roll put it. Double-click goes back there.
-- Each knob has a padlock. It shows on hover, and stays visible when locked. Tuning starts locked.
+- Each knob has a padlock. It shows on hover, and stays visible when locked. Tuning starts locked where the note is the point (all of Donk, and Zap's Chirp, Beep and Arp). It starts unlocked where the sweep is (Zap, Zip, Laser).
 
 **Level**
 - One per main choice, across the full width of the drawer.
 - Dragging moves in 0.5 dB steps. The − and + buttons move exactly 0.1 dB. Double-click goes to 0.
+
+**Trigger and Gate** (only for synths whose sounds last long enough to let go of)
+- A switch directly under the hero, because it changes what the hero does. Each main choice has its own.
+- Trigger always plays to the end. Gate stops when you let go. Trigger is where everything starts.
+- **Tail** sits above Level in the drawer, in ms. Each of the two keeps its own: Trigger starts at Hard, Gate at 120 ms.
+- Roll and Mutate never touch Gate, Tail or Level.
+
+**Switches**
+- The chosen side is a filled pill floating on a light track. It has to be obvious at a glance which side is on.
 
 **Mode switch and keys**
 - **Single:** the chosen sound, played up and down the keyboard. C3 plays it as shown.
@@ -119,7 +127,7 @@ Weight comes from fill, not from size alone. Each level gets one treatment, and 
 | Knobs | 48 |
 | Gap between knobs | 14 |
 
-**Text:** one wide, heavy typeface per synth **(proposed)**. Donk uses Archivo, stretched wider and heavier for names.
+**Text:** one typeface does the work. A second is allowed for lettering only: the title, the tabs and the hero. Donk uses Archivo throughout. Zap uses Barlow Semi Condensed, with Bangers for lettering.
 
 | Text | Size |
 |---|---|
@@ -136,7 +144,7 @@ Weight comes from fill, not from size alone. Each level gets one treatment, and 
 ## 6. Words
 
 - One name per thing, everywhere. Donk says **Engine** (Kick, Snare) and **Type** (Tonal, Rim).
-- **Never give two sounds the same name.** Tonal's Rim and Two-tone became Tap and Pair because Snare already had both.
+- **Never repeat a name inside one main choice**, including any menu nested in it. The same name in two of them is fine when it means the same thing: Zap and Zip both have Acid, Metal and Static.
 - Short, plain, physical words: Bite, Ring, Dirt, Clang. No engineering terms on the front panel.
 - Hits are named by main choice and a short number, with a letter for each mutation: Snare 117, Snare 117b. Long names shrink to fit the button.
 - Plugin titles are one word, in capitals on the panel. Plain letters in file and plugin names.
@@ -163,16 +171,13 @@ One signature per synth. Don't reuse another synth's.
 
 ### Zap
 
-**Decided:** classic comic-book fight words, in the spirit of the 1960s Batman TV show. Very different from Donk.
-
-**Ideas to try, none decided:**
-
-- **Hero:** a jagged starburst in place of the disc, still in the dead centre and still the biggest thing there.
-- **Signature:** the spikes are the waveform, so every zap has its own burst. They jump out when it's hit.
-- **Palette:** comic primaries (red, yellow, blue) on thick black outlines. Those colours will all shout at once, so pick one for the hero and hold the others back.
-- **Background:** printed dots, doing the job of Donk's curtain.
-- **Title:** tilted, chunky, with a hard black drop shadow.
-- **Watch out for:** the corner rule. The burst can be as jagged as it likes, but tabs, pills and menus should stay square or fully round.
+- **World:** classic comic-book fight words. Loud, silly, printed on cheap paper.
+- **Palette:** background `#2f8ffb`, darkest `#0b0b0d`, brightest `#ffe01c`, deeper shade `#1463c9`, with `#d9121b` red for the two buttons that make something new. White is the paper.
+- **Background:** sun rays from behind the hero, and printed dots that thicken towards the corners.
+- **Hero:** a jagged yellow burst that shouts the Type (PEW!), with a caption box beneath for the number and note. Each engine has its own burst, and it never changes with the sound.
+- **Signature:** the red streak across the burst. It is the only thing that shows the sound: left to right is time, height is pitch, thickness is loudness. It lights up as the sound plays, and the burst jumps as hard as it was hit.
+- **Lettering:** Bangers, tilted, with a hard black shadow.
+- **Icons:** thick black outlines, flat colour, slightly crooked.
 
 ## 8. Check before calling a design finished
 
@@ -180,7 +185,7 @@ One signature per synth. Don't reuse another synth's.
 - [ ] Can a new user get a good sound in two clicks?
 - [ ] Is there exactly one solid dark tab at the top?
 - [ ] Are all corners square or fully round?
-- [ ] Does every name appear only once?
+- [ ] Is every name used only once inside each main choice?
 - [ ] Do the longest names fit, with the drawer open and closed?
 - [ ] Does the signature react to the sound, and stop when the sound stops?
 - [ ] Could you tell which synth it is from a thumbnail?

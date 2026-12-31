@@ -1,0 +1,183 @@
+/// The C calls the plugin makes. `zap_rack_*` is the live engine: six slots behind one handle, rendered block by block.
+/// Each slot has its own voices, so a new sound only ever cuts off the last one on its own engine.
+namespace zap
+
+const SLOTS: u64 = 6
+const PER_SLOT: u64 = 2
+/// Loudness is measured at these pitches and strengths, then read between them.
+const SHIFTS: u64 = 5
+const FORCES: u64 = 4
+/// Dry, ring, peak and level for each pair of those.
+const TABLE: u64 = 80
+
+pub struct Rack {
+    sr: f64
+    voices: Vec<Voice>
+    next: [u64; 6] = [0; 6]
+}
+
+priv fn sound(v: u32, e: u32, t: u32, s: u32) -> Sound {
+    Sound { v: if v < 1u32 { 1u32 } else if v > 4u32 { 4u32 } else { v }, e: if e > 5u32 { 5u32 } else { e }, t: if t > 4u32 { 4u32 } else { t }, s: if s > 16777215u32 { 16777215u32 } else { s } }
+}
+
+priv fn rate_of(sr: f32) -> f64 { clip(sr.to_f64(), 22050.0, 192000.0) }
+
+/// Opens a rack at `sr`. Returns 0 if it cannot. This allocates; nothing after it does.
+@export("zap_rack_open")
+pub fn rack_open(sr: f32) -> u64 {
+    let rate = rate_of(sr)
+    let voices: Vec<Voice> = Vec.with_capacity(SLOTS * PER_SLOT)
+    for _ in 0..SLOTS * PER_SLOT { voices.push(Voice { p: Patch {}, sr: rate }) }
+    match std.hot.try_box_new_shared(move Rack { sr: rate, voices }) {
+        .Ok(h) => h
+        .Err(_) => 0
+    }
+}
+
+@export("zap_rack_close")
+pub fn rack_close(rack: u64) { let _ = std.hot.try_box_drop<Rack>(rack) }
+
+/// The strengths in the table, softest first.
+priv fn force(i: u64) -> f64 { if i == 0 { 0.1 } else if i == 1 { 0.4 } else if i == 2 { 0.7 } else { 1.0 } }
+
+/// Reads the table between its points. Gains are blended by ear.
+priv fn known(table: [f32], shift: f64, vel: f64) -> Measure {
+    if table.len() < TABLE { return Measure {} }
+    let x = clip((shift + 24.0) / 12.0, 0.0, 4.0)
+    let i = clip(std.f64.floor(x), 0.0, 3.0).to_u64()
+    let fx = x - i.to_f64()
+    let y = clip((vel - 0.1) / 0.3, 0.0, 3.0)
+    let j = clip(std.f64.floor(y), 0.0, 2.0).to_u64()
+    let fy = y - j.to_f64()
+    let out: [f64; 4] = [0.0; 4]
+    for k in 0..4 {
+        // Loudness always comes from the full-strength row: a soft hit is meant to be quieter.
+        let a = if k == 3 { 3 } else { j }
+        let b = if k == 3 { 3 } else { j + 1 }
+        let one = mix(std.f64.ln(table[(i * FORCES + a) * 4 + k].to_f64()), std.f64.ln(table[(i * FORCES + b) * 4 + k].to_f64()), fy)
+        let two = mix(std.f64.ln(table[((i + 1) * FORCES + a) * 4 + k].to_f64()), std.f64.ln(table[((i + 1) * FORCES + b) * 4 + k].to_f64()), fy)
+        out[k] = std.f64.exp(mix(one, two, fx))
+    }
+    Measure { dry: out[0], ring: out[1], peak: out[2], level: out[3] }
+}
+
+/// Measures a sound at one point of the table, or at every point not yet done. `from` is the first point to measure, and
+/// `count` how many. Point 11 is the one that matters most: the key as shown, at full strength. Returns 1 if it worked.
+@export("zap_measure")
+pub fn measure_into(v: u32, e: u32, t: u32, seed: u32, muts: [f32], knobs: [f32], sr: f32, from: u32, count: u32, mut table: [f32]) -> u32 {
+    if table.len() < TABLE { return 0u32 }
+    let h = sound(v, e, t, seed)
+    for i in from.to_u64()..from.to_u64() + count.to_u64() {
+        if i >= SHIFTS * FORCES { break }
+        let shift = (i / FORCES).to_f64() * 12.0 - 24.0
+        let m = measure(move patch(h, muts, knobs, shift, force(i % FORCES)), rate_of(sr), h.s.to_u64())
+        table[i * 4] = m.dry.to_f32()
+        table[i * 4 + 1] = m.ring.to_f32()
+        table[i * 4 + 2] = m.peak.to_f32()
+        table[i * 4 + 3] = m.level.to_f32()
+    }
+    1u32
+}
+
+/// How much of the end a Tail of `ms` fades. A gated sound always keeps its first half.
+priv fn tail_share(ms: f64, gate: bool, len: f64) -> f64 { least(if gate { 0.5 } else { 1.0 }, most(0.0, ms) / 1000.0 / len) }
+
+@budget(max_heap_allocs: 0)
+priv fn Rack.strike(mut r: Rack, slot: u64, h: Sound, muts: [f32], knobs: [f32], shift: f64, vel: f64, tail_ms: f64, gate: bool, table: [f32]) {
+    let first = slot * PER_SLOT
+    for i in first..first + PER_SLOT { r.voices[i].cut() }
+    let p = patch(h, muts, knobs, shift, vel)
+    let know = known(table, shift, vel)
+    let v = Voice.of(move p, r.sr, h.s.to_u64(), know)
+    v.gain = 0.891 / know.peak * know.level * std.f64.pow(vel, 1.3)
+    v.tail = tail_share(tail_ms, gate, v.p.len)
+    r.voices[first + r.next[slot]] = v
+    r.next[slot] = (r.next[slot] + 1) % PER_SLOT
+}
+
+/// Plays a sound on one slot. `muts` holds a seed and an amount for each mutation, oldest first. `gate` above 0 means the
+/// key can end it. `table` comes from `zap_measure`. A 0 means the rack is lost: open another.
+@export("zap_rack_strike")
+pub fn rack_strike(rack: u64, slot: u32, v: u32, e: u32, t: u32, seed: u32, shift: f32, muts: [f32], knobs: [f32], vel: f32, tail_ms: f32, gate: u32, table: [f32]) -> u32 {
+    if slot.to_u64() >= SLOTS { return 0 }
+    let h = sound(v, e, t, seed)
+    let .Some(r) = std.hot.try_box_take<Rack>(rack) else { return 0 }
+    r.strike(slot.to_u64(), h, muts, knobs, clip(shift.to_f64(), -72.0, 72.0), clip(vel.to_f64(), 0.01, 1.0), tail_ms.to_f64(), gate > 0u32, table)
+    let _ = std.hot.try_box_put<Rack>(rack, move r)
+    1
+}
+
+/// Lets go of whatever is sounding on one slot, fading it over `tail_ms`.
+@export("zap_rack_release")
+pub fn rack_release(rack: u64, slot: u32, tail_ms: f32) {
+    if slot.to_u64() >= SLOTS { return }
+    let .Some(r) = std.hot.try_box_take<Rack>(rack) else { return }
+    for i in slot.to_u64() * PER_SLOT..(slot.to_u64() + 1) * PER_SLOT { r.voices[i].release(tail_ms.to_f64() / 1000.0) }
+    let _ = std.hot.try_box_put<Rack>(rack, move r)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn Rack.add(mut r: Rack, slot: u64, from: f32, to: f32, mut out: [f32]) -> u32 {
+    let live: u32 = 0
+    let slope = (to - from) / (if out.len() > 0 { out.len().to_f32() } else { 1.0 })
+    for i in slot * PER_SLOT..(slot + 1) * PER_SLOT {
+        if !r.voices[i].active { continue }
+        live += 1
+        r.voices[i].add(from, slope, mut out)
+    }
+    live
+}
+
+/// Adds the next samples of one slot into `out`, moving its level from `from` to `to` on the way.
+/// Returns how many of its sounds were playing.
+@export("zap_rack_render")
+pub fn rack_render(rack: u64, slot: u32, from: f32, to: f32, mut out: [f32]) -> u32 {
+    if slot.to_u64() >= SLOTS { return 0 }
+    let .Some(r) = std.hot.try_box_take<Rack>(rack) else { return 0 }
+    let live = r.add(slot.to_u64(), from, to, mut out)
+    let _ = std.hot.try_box_put<Rack>(rack, move r)
+    live
+}
+
+/// Stops everything within a few ms.
+@export("zap_rack_quiet")
+pub fn rack_quiet(rack: u64) {
+    let .Some(r) = std.hot.try_box_take<Rack>(rack) else { return }
+    for i in 0..r.voices.len() { r.voices[i].cut() }
+    let _ = std.hot.try_box_put<Rack>(rack, move r)
+}
+
+/// Writes one finished sound, peaking at -1 dB, and returns its length in samples.
+@export("zap_hit")
+pub fn hit(v: u32, e: u32, t: u32, seed: u32, shift: f32, muts: [f32], knobs: [f32], sr: f32, vel: f32, tail_ms: f32, gate: u32, mut out: [f32]) -> u32 {
+    let h = sound(v, e, t, seed)
+    let rate = rate_of(sr)
+    let s = clip(shift.to_f64(), -72.0, 72.0)
+    let force = clip(vel.to_f64(), 0.01, 1.0)
+    let know = measure(move patch(h, muts, knobs, s, force), rate, h.s.to_u64())
+    let one = Voice.of(move patch(h, muts, knobs, s, force), rate, h.s.to_u64(), know)
+    one.gain = 0.891 / know.peak
+    one.tail = tail_share(tail_ms.to_f64(), gate > 0u32, one.p.len)
+    let n: u64 = 0
+    while one.active && n < out.len() {
+        out[n] = one.step()
+        n += 1
+    }
+    n.to_u32()
+}
+
+/// Fills `out` with where a sound puts its eight knobs, then its eight hidden dice, length in seconds and note.
+@export("zap_natural")
+pub fn natural_into(v: u32, e: u32, t: u32, seed: u32, muts: [f32], mut out: [f64]) -> u32 {
+    if out.len() < 18 { return 0u32 }
+    let h = sound(v, e, t, seed)
+    let r = natural(h, muts)
+    let p = patch(h, muts, [], 0.0, 1.0)
+    for i in 0..KNOBS {
+        out[i] = r.k[i]
+        out[KNOBS + i] = r.x[i]
+    }
+    out[16] = p.len
+    out[17] = p.tune
+    18u32
+}

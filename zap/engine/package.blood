@@ -1,0 +1,7 @@
+Package {
+    name: "zap"
+    version: "0.1.0"
+    entry: "zap.main"
+    deps: []
+    ffi: Ffi { symbols: ["zap_*"] }
+}

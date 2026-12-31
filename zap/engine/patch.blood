@@ -1,0 +1,458 @@
+/// Turns a sound's few saved numbers into everything the voice needs. ui/src/engine.js does the same for the page,
+/// and lab/compare.py checks that the two agree on every sound anyone has kept.
+namespace zap
+
+const PI: f64 = 3.141592653589793
+const TAU: f64 = 6.283185307179586
+pub const KNOBS: u64 = 8
+pub const LAYERS: u64 = 9
+pub const MODES: u64 = 10
+/// Ten steps at most, and six quick notes in front of them.
+const STEPS: u64 = 16
+
+@inline
+pub fn mix(a: f64, b: f64, x: f64) -> f64 { a + (b - a) * x }
+
+/// Something that is not a number at all, from a broken project say, becomes `lo`.
+@inline
+pub fn clip(x: f64, lo: f64, hi: f64) -> f64 { if x > lo { if x < hi { x } else { hi } } else { lo } }
+
+pub fn hz(note: f64) -> f64 { 440.0 * std.f64.pow(2.0, (note - 69.0) / 12.0) }
+
+/// Rounds halves up, as the page does.
+priv fn whole(x: f64) -> f64 { std.f64.floor(x + 0.5) }
+
+/// The dice. The same seed gives the same throws here and in the page.
+@derive(Copy)
+pub struct Dice { a: u64 }
+
+pub fn Dice.of(seed: f64) -> Dice {
+    let big = seed * 2654435761.0
+    Dice { a: (big - std.f64.floor(big / 4294967296.0) * 4294967296.0).to_u64() }
+}
+
+@inline
+pub fn Dice.next(mut d: Dice) -> f64 {
+    let m: u64 = 0xFFFF_FFFF
+    d.a = (d.a + 0x6D2B_79F5u64) & m
+    let t = ((d.a ^ (d.a >> 15u64)) * (d.a | 1u64)) & m
+    t = t ^ ((t + (((t ^ (t >> 7u64)) * (t | 61u64)) & m)) & m)
+    (t ^ (t >> 14u64)).to_f64() / 4294967296.0
+}
+
+priv fn Dice.upto(mut d: Dice, n: u64) -> u64 {
+    let i = std.f64.floor(d.next() * n.to_f64()).to_u64()
+    if i < n { i } else { n - 1 }
+}
+
+/// Which of `n` things a hidden die points at.
+priv fn choice(x: f64, n: u64) -> u64 {
+    let i = std.f64.floor(x * n.to_f64()).to_u64()
+    if i < n { i } else { n - 1 }
+}
+
+/// A sound as the page saves it: recipe version, engine, type and seed.
+@derive(Copy)
+pub struct Sound {
+    pub v: u32 = 4u32
+    pub e: u32 = 0u32
+    pub t: u32 = 0u32
+    pub s: u32 = 1u32
+}
+
+/// One knob's range in real units.
+@derive(Copy)
+pub struct Dial { lo: f64, hi: f64, kind: u32 }
+
+pub fn dial_of(e: u32, v: u32, i: u64) -> Dial {
+    // From version 3, Arp has Rise where the others have Fizz. Both run from 0 to 100.
+    let all = dials_of(e)
+    Dial { lo: all[i * 3], hi: all[i * 3 + 1], kind: all[i * 3 + 2].to_u32() }
+}
+
+/// What a knob at `x`, 0 to 1, means.
+pub fn Dial.real(d: Dial, x: f64) -> f64 {
+    let v = if d.kind == 1u32 { d.lo * std.f64.pow(d.hi / d.lo, x) } else { mix(d.lo, d.hi, x) }
+    if d.kind == 2u32 { whole(v) } else { v }
+}
+
+/// Where a knob has to be to mean `v`.
+pub fn Dial.place(d: Dial, v: f64) -> f64 {
+    clip(if d.kind == 1u32 { std.f64.ln(v / d.lo) / std.f64.ln(d.hi / d.lo) } else { (v - d.lo) / (d.hi - d.lo) }, 0.0, 1.0)
+}
+
+pub fn recipe(h: Sound) -> Recipe {
+    let d = Dice.of((h.s.to_u64() * 53 + h.e.to_u64() * 11 + h.t.to_u64() + 5).to_f64())
+    recipe_for(h.v, h.e, h.t, d.next())
+}
+
+/// Where the seed and its mutations put the knobs, and the eight hidden dice.
+@derive(Copy)
+pub struct Rolled { pub k: [f64; 8], pub x: [f64; 8] }
+
+/// `muts` holds a seed and an amount for each mutation, oldest first.
+pub fn natural(h: Sound, muts: [f32]) -> Rolled {
+    let c = recipe(h)
+    let d = Dice.of((h.s.to_u64() * 31 + h.e.to_u64() * 7 + h.t.to_u64() + 1).to_f64())
+    let out = Rolled { k: [0.0; 8], x: [0.0; 8] }
+    for i in 0..KNOBS {
+        let dial = dial_of(h.e, h.v, i)
+        let u = d.next()
+        out.k[i] = dial.place(dial.real(mix(dial.place(c.r[i * 2]), dial.place(c.r[i * 2 + 1]), u)))
+    }
+    for i in 0..KNOBS { out.x[i] = d.next() }
+    let m: u64 = 0
+    while m + 1 < muts.len() {
+        let seed = clip(muts[m].to_f64(), 0.0, 16777215.0)
+        // Amounts are saved to two decimals, and f32 would blur them.
+        let amt = whole(clip(muts[m + 1].to_f64(), 0.0, 1.0) * 100.0) / 100.0
+        let q = Dice.of(whole(seed) * 131.0 + 17.0)
+        for i in 1..KNOBS {
+            let a = q.next()
+            a = a + q.next() - 1.0
+            let dial = dial_of(h.e, h.v, i)
+            let span = if i < 4 { 0.3 } else { 0.42 }
+            out.k[i] = dial.place(dial.real(clip(out.k[i] + a * amt * span, 0.0, 1.0)))
+        }
+        for i in 0..KNOBS {
+            let hit = q.next()
+            let to = q.next()
+            if hit < amt * 0.55 { out.x[i] = to }
+        }
+        m += 2
+    }
+    out
+}
+
+/// A copy of the gesture: a swarm's second gun, a stacked note, or one echo down a wire.
+@derive(Copy)
+pub struct Layer {
+    pub dn: f64 = 0.0
+    pub rm: f64 = 1.0
+    pub g: f64 = 1.0
+    pub off: f64 = 0.0
+    /// 0 is no wire, else how late this echo arrives.
+    pub wire: f64 = 0.0
+    /// 0 is a whole layer, else the share of the sound it rings for.
+    pub open: f64 = 0.0
+}
+
+/// One pitch that struck metal rings at.
+@derive(Copy)
+pub struct Mode {
+    pub n: f64 = 0.0
+    pub g: f64 = 0.0
+    pub t: f64 = 1.0
+    pub beat: f64 = 0.0
+    pub ph: f64 = 0.0
+    pub on: f64 = 0.0
+}
+
+pub struct Patch {
+    pub e: u32 = 0u32
+    pub o: Traits = Traits {}
+    pub x: [f64; 8] = [0.0; 8]
+    pub tune: f64 = 60.0
+    pub a: f64 = 0.0
+    pub b: f64 = 0.0
+    /// Length in seconds.
+    pub len: f64 = 0.1
+    pub bite: f64 = 0.0
+    pub clang: f64 = 0.0
+    pub fizz: f64 = 0.0
+    pub dirt: f64 = 0.0
+    pub rise: f64 = 0.0
+    pub still: f64 = 60.0
+    pub soft: f64 = 0.0
+    pub d: f64 = 0.0
+    pub ratio: f64 = 1.0
+    pub width: f64 = 0.5
+    pub saw: bool = false
+    pub q: f64 = 5.0
+    pub layers: [Layer; 9] = [Layer {}; 9]
+    pub layer_n: u64 = 1
+    pub wire_st: f64 = 24.0
+    pub wire_p0: f64 = 1.0
+    pub modes: [Mode; 10] = [Mode {}; 10]
+    pub mode_n: u64 = 0
+    pub bank: f64 = 0.0
+    pub pat: [f64; 16] = [0.0; 16]
+    pub edge: [f64; 16] = [1.0; 16]
+    pub pat_n: u64 = 0
+}
+
+/// The notes each kind of phrase may use, and how many there are.
+priv fn notes_of(kind: u32) -> ([f64; 18], u64) {
+    if kind == 0u32 { return ([0.0, 1.0, 3.0, 5.0, 6.0, 7.0, 10.0, 12.0, 19.0, 24.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 10) }
+    if kind == 1u32 { return ([0.0, 7.0, 12.0, 19.0, 24.0, 31.0, 36.0, 43.0, 48.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 9) }
+    if kind == 2u32 { return ([0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 7) }
+    if kind == 3u32 { return ([0.0, 1.0, 3.0, 5.0, 7.0, 8.0, 10.0, 12.0, 13.0, 15.0, 17.0, 19.0, 20.0, 22.0, 24.0, 27.0, 31.0, 36.0], 18) }
+    ([0.0, 1.0, 6.0, 7.0, 12.0, 13.0, 18.0, 19.0, 24.0, 25.0, 30.0, 36.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 12)
+}
+
+/// The allowed note closest to `v`, skipping the first `from`. The lower one wins a tie.
+priv fn near(set: [f64; 18], from: u64, count: u64, v: f64) -> f64 {
+    let best = set[from]
+    for i in from..count { if (set[i] - v).abs() < (best - v).abs() { best = set[i] } }
+    best
+}
+
+priv fn dark(v: f64) -> bool {
+    let m = v - std.f64.floor(v / 12.0) * 12.0
+    m == 1.0 || m == 6.0
+}
+
+/// The notes of an Arp phrase, in semitones above Tune.
+priv fn phrase(kind: u32, n: u64, reach: f64, x: f64) -> [f64; 16] {
+    let out: [f64; 16] = [0.0; 16]
+    let d = Dice.of(1.0 + std.f64.floor(x * 9999.0))
+    let (set, count) = notes_of(kind)
+    let last = (n - 1).to_f64()
+    if kind == 0u32 {
+        let top = near(set, 1, count, reach)
+        for i in 0..n { out[i] = if i == n - 1 { top } else if i == 0 { 0.0 } else { near(set, 0, count, top * i.to_f64() / last) } }
+        return out
+    }
+    if kind == 1u32 {
+        for i in 0..n { out[i] = near(set, 0, count, reach * i.to_f64() / last) }
+        return out
+    }
+    if kind == 2u32 {
+        for i in 0..n { out[i] = whole(reach * (1.0 - i.to_f64() / last)) }
+        return out
+    }
+    let most: u64 = 0
+    let limit = if reach > 1.0 { reach } else { 1.0 }
+    while most < count && set[most] <= limit { most += 1 }
+    for i in 0..n {
+        let v = set[d.upto(most)]
+        while most > 1 && i > 0 && v == out[i - 1] { v = set[d.upto(most)] }
+        out[i] = v
+    }
+    if kind == 4u32 {
+        out[0] = 0.0
+        let some = false
+        for i in 0..n { if dark(out[i]) { some = true } }
+        if !some { out[1] = 1.0 }
+        for i in 1..n { if out[i] == out[i - 1] { out[i] = if out[i] != 0.0 { 0.0 } else { 1.0 } } }
+    }
+    out
+}
+
+/// Works out a sound. `knobs` are the eight positions, or nothing for where the roll put them. `shift` is in semitones.
+pub fn patch(h: Sound, muts: [f32], knobs: [f32], shift: f64, vel: f64) -> Patch {
+    let o = recipe(h).o
+    let rolled = natural(h, muts)
+    let x = rolled.x
+    let v: [f64; 8] = [0.0; 8]
+    for i in 0..KNOBS {
+        let at = if knobs.len() < KNOBS || (knobs[i].to_f64() - rolled.k[i]).abs() < 0.000002 { rolled.k[i] } else { clip(knobs[i].to_f64(), 0.0, 1.0) }
+        v[i] = dial_of(h.e, h.v, i).real(at)
+    }
+    let p = Patch { e: h.e, o, x, tune: v[0] + 12.0 * o.oct + shift, a: v[1], b: v[2], len: v[3] / 1000.0, bite: v[4] / 100.0, clang: v[5] / 100.0, fizz: v[6] / 100.0, dirt: v[7] / 100.0, soft: 1.0 - vel }
+    // The note Acid holds while its filter moves. A floor lifts it by octaves until it clears the mud.
+    p.still = if h.e == 1u32 { p.tune - p.a * 12.0 } else { p.tune }
+    if o.floor > 0.0 { while p.still < o.floor { p.still += 12.0 } }
+    if p.soft > 0.0 {
+        p.bite = p.bite * (1.0 - 0.45 * p.soft)
+        p.dirt = p.dirt * (1.0 - 0.5 * p.soft)
+        if !o.struck && !o.wire { p.clang = p.clang * (1.0 - 0.4 * p.soft) }
+    }
+    if o.d { p.d = mix(o.d_lo, o.d_hi, x[0]) }
+    if h.e == 5u32 && h.v >= 3u32 {
+        p.rise = p.fizz
+        p.fizz = 0.0
+    }
+    let ringing: [f64; 5] = [1.73, 2.33, 2.76, 3.53, 4.21]
+    let clashing: [f64; 8] = [1.41, 2.76, 3.53, 0.71, 1.73, 2.33, 1.19, 4.21]
+    let sweet: [f64; 6] = [1.0, 2.0, 3.0, 0.5, 2.0, 1.0]
+    let pulses: [f64; 4] = [0.5, 0.5, 0.25, 0.125]
+    p.ratio = if o.ring > 0.0 { ringing[choice(x[1], 5)] } else if o.clash { clashing[choice(x[1], 8)] } else { sweet[choice(x[1], 6)] }
+    p.width = if o.thin { mix(0.08, 0.2, x[2]) } else if o.square { pulses[choice(x[2], 4)] } else { mix(0.3, 0.5, x[2]) }
+    p.saw = !o.square && !o.thin && !o.tri && x[3] > 0.5
+    p.q = mix(5.0, 26.0, x[4])
+    if o.swarm {
+        p.layers[1] = Layer { dn: mix(-7.0, -2.0, x[5]), rm: mix(0.74, 0.9, x[6]), g: 0.8, off: 0.33 }
+        p.layer_n = 2
+        if x[7] > 0.35 {
+            p.layers[2] = Layer { dn: mix(3.0, 9.0, x[7]), rm: mix(1.12, 1.36, x[5]), g: 0.65, off: 0.66 }
+            p.layer_n = 3
+        }
+    }
+    if o.sub {
+        p.layers[p.layer_n] = Layer { dn: -12.0, g: mix(0.45, 0.95, x[5]) }
+        p.layer_n += 1
+    }
+    if o.pair {
+        let gaps: [f64; 5] = [6.0, 8.7, 10.0, 6.3, 13.0]
+        p.layers[p.layer_n] = Layer { dn: gaps[choice(x[5], 5)], g: 0.85 }
+        p.layer_n += 1
+    }
+    if o.struck || o.wire { forge(mut p) }
+    if h.e == 5u32 { play_phrase(mut p) }
+    p
+}
+
+/// Works out which pitches a piece of metal rings at, and the echoes when it is a long wire.
+priv fn forge(mut p: Patch) {
+    let q = Dice.of(3.0 + std.f64.floor(p.x[5] * 9999.0))
+    // A bar, a bell and a sheet.
+    let (set, count): ([f64; 10], u64) = match choice(p.x[1], 3) {
+        0 => ([1.0, 2.756, 5.404, 8.933, 13.34, 0.0, 0.0, 0.0, 0.0, 0.0], 5)
+        1 => ([1.0, 1.19, 1.5, 2.0, 2.51, 2.66, 3.01, 4.17, 5.43, 6.8], 10)
+        _ => ([1.0, 1.47, 2.09, 2.56, 3.24, 4.16, 5.07, 6.21, 7.9, 9.3], 10)
+    }
+    let lifts: [f64; 4] = [0.0, 5.0, 7.0, 12.0]
+    let base = p.tune + lifts[choice(p.x[2], 4)]
+    let bright = mix(0.8, 0.0, p.bite)
+    let last = if p.o.wire { mix(0.75, 1.25, p.x[6]) } else { mix(1.8, 3.4, p.x[6]) }
+    let top = std.f64.ln(set[count - 1])
+    for i in 0..count {
+        let m = set[i]
+        let g = std.f64.pow(m, -bright) * mix(0.45, 1.0, q.next())
+        let beat = mix(0.002, 0.007, q.next())
+        let ph = q.next()
+        let n = base + 12.0 * std.f64.log2(m)
+        if n < 130.0 {
+            p.modes[p.mode_n] = Mode { n, g, t: p.len * last * std.f64.pow(m, -0.4), beat, ph, on: if p.o.wire { 0.0 } else { 0.05 * (1.0 - std.f64.ln(m) / top) } }
+            p.mode_n += 1
+        }
+    }
+    p.bank = p.clang * (if p.o.wire { 0.45 } else { 1.0 })
+    p.clang = 0.0
+    p.bite = p.bite * (if p.o.wire { 0.0 } else { 0.25 })
+    if !p.o.wire { return }
+    // Pitch falls as a power of time. Reach sets how high it starts, Curve how sharply it drops.
+    p.wire_st = 24.0 * (1.0 + 0.35 * p.b)
+    p.wire_p0 = 1.0 / (std.f64.pow(2.0, p.a * 12.0 / p.wire_st) - 1.0)
+    let gap = mix(0.28, 0.6, p.x[4])
+    let keep = mix(0.78, 0.9, p.x[3])
+    for i in 0..LAYERS { p.layers[i] = Layer { g: std.f64.pow(keep, i.to_f64()), wire: 1.0 + i.to_f64() * gap } }
+    p.layer_n = LAYERS
+}
+
+priv fn play_phrase(mut p: Patch) {
+    let o = p.o
+    let steps = clip(p.b, 2.0, 10.0).to_u64()
+    let notes = phrase(o.pat, steps, p.a, p.x[5])
+    let quick: [f64; 6] = [0.0; 6]
+    let many: u64 = 0
+    let share = mix(0.17, 0.32, p.x[4])
+    if o.flurry {
+        let q = Dice.of(7.0 + std.f64.floor(p.x[7] * 9999.0))
+        let (all, count) = notes_of(o.pat)
+        let set: [f64; 18] = [0.0; 18]
+        let n: u64 = 0
+        for i in 0..count {
+            if all[i] > 0.0 && all[i] <= 12.0 {
+                set[n] = all[i]
+                n += 1
+            }
+        }
+        many = 3 + choice(p.x[1], 4)
+        let last: f64 = 0.0
+        for i in 0..many {
+            let d = set[q.upto(n)]
+            while d == last && n > 1 { d = set[q.upto(n)] }
+            last = d
+            // Each new one goes in front of the ones before.
+            quick[many - 1 - i] = if o.pat == 2u32 { notes[0] - d } else { notes[0] + d }
+        }
+    }
+    p.pat_n = many + steps
+    let w: [f64; 16] = [0.0; 16]
+    let sum: f64 = 0.0
+    for i in 0..p.pat_n {
+        p.pat[i] = if i < many { quick[i] } else { notes[i - many] }
+        w[i] = if i < many { share } else if o.pat == 0u32 && i == p.pat_n - 1 { 2.6 } else { 1.0 }
+        sum += w[i]
+    }
+    let c: f64 = 0.0
+    for i in 0..p.pat_n {
+        c += w[i]
+        p.edge[i] = c / sum
+    }
+    if o.stack {
+        let chords: [f64; 10] = [5.0, 12.0, 7.0, 12.0, -4.0, -10.0, 3.0, 10.0, 1.0, 6.0]
+        for i in 0..2 {
+            p.layers[p.layer_n] = Layer { dn: chords[o.pat.to_u64() * 2 + i], g: 0.62, open: mix(0.3, 0.6, p.x[7]) }
+            p.layer_n += 1
+        }
+    }
+}
+
+/// Curve above 0 moves early, below 0 moves late. In and out are 0 to 1.
+@inline
+priv fn bow(p: f64, c: f64) -> f64 {
+    let a = c * 8.0
+    if a.abs() < 0.05 { p } else { (1.0 - std.f64.exp(-a * p)) / (1.0 - std.f64.exp(-a)) }
+}
+
+priv fn least(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+priv fn most(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+
+/// Fades in to a peak at `m`, then out again.
+priv fn swell(p: f64, m: f64) -> f64 {
+    if p < m { std.f64.pow(std.f64.sin(PI / 2.0 * p / m), 1.25) } else { std.f64.pow(most(0.0, std.f64.cos(PI / 2.0 * (p - m) / (1.0 - m))), 1.1) }
+}
+
+/// The gesture at one moment: pitch in semitones, loudness, and how far the tone has moved.
+@derive(Copy)
+pub struct Now { pub n: f64, pub a: f64, pub u: f64 }
+
+/// Where layer `l` of the gesture is at time `p`, 0 to 1.
+pub fn Patch.at(q: Patch, p: f64, l: u64) -> Now {
+    let g = q.layers[l]
+    let n = q.tune + g.dn
+    if g.wire > 0.0 {
+        n += q.wire_st * std.f64.log2(g.wire * (1.0 + q.wire_p0) / (p + q.wire_p0))
+        return Now { n, a: clip((128.0 - n) / 5.0, 0.0, 1.0) * std.f64.exp(-q.d * p) * std.f64.sqrt(1.0 - p), u: 0.0 }
+    }
+    if q.e == 0u32 {
+        let s = bow(p, q.b)
+        return Now { n: n + q.a * 12.0 * (1.0 - s), a: std.f64.exp(-q.d * p) * std.f64.sqrt(1.0 - p), u: 1.0 - s }
+    }
+    if q.e == 1u32 {
+        let s = bow(p, q.b)
+        let a = if q.o.middle { swell(p, mix(0.38, 0.6, q.x[0])) } else if q.o.ease { 1.0 - 0.82 * std.f64.pow(p, mix(0.7, 1.4, q.x[0])) } else { 0.22 + 0.78 * std.f64.pow(p, mix(0.6, 1.6, q.x[0])) }
+        return Now { n: n - q.a * 12.0 * (1.0 - s), a, u: s }
+    }
+    if q.e == 2u32 {
+        let pace = if q.o.ramp > 0.0 { 0.5 * p + 0.75 * p * p } else if q.o.ramp < 0.0 { 1.45 * p - 0.575 * p * p } else { p }
+        let c = g.off + q.b * g.rm * q.len * pace
+        let f = c - std.f64.floor(c)
+        let s = bow(f, mix(0.05, 0.55, q.x[2]))
+        n += q.a * 12.0 * (1.0 - s)
+        if q.o.drift { n += std.f64.sin(TAU * (p * mix(0.5, 2.2, q.x[4]) + q.x[5])) * mix(1.0, 7.0, q.x[6]) }
+        if q.o.rise { n += p * p * mix(3.0, 16.0, q.x[4]) }
+        if q.o.sink { n -= std.f64.pow(p, 1.5) * mix(14.0, 34.0, q.x[4]) }
+        return Now { n, a: std.f64.exp(-mix(q.o.shot_lo, q.o.shot_hi, q.x[0]) * f) * std.f64.pow(1.0 - p, mix(0.1, 0.7, q.x[3])), u: 1.0 - s }
+    }
+    if q.e == 3u32 {
+        n -= q.a * (1.0 - bow(p, q.b))
+        let a = least(1.0, p * q.len / 0.003) * std.f64.exp(-q.d * p) * std.f64.sqrt(1.0 - p)
+        if q.o.bend { n -= mix(2.0, 6.0, q.x[5]) * std.f64.pow(clip((p - 0.6) / 0.4, 0.0, 1.0), 1.4) }
+        if q.o.buzz { a = a * (std.f64.pow(0.5 + 0.5 * std.f64.cos(TAU * p * q.len * mix(26.0, 75.0, q.x[6])), 1.5) * 0.85 + 0.15) }
+        return Now { n, a, u: 1.0 }
+    }
+    if q.e == 4u32 {
+        let duty = if q.a > 1.0 { mix(0.5, 0.72, q.x[6]) } else { 1.0 }
+        let c = least(p, 0.99999) * (q.a - 1.0 + duty)
+        let f = (c - std.f64.floor(c)) / duty
+        return Now { n, a: if f >= 1.0 { 0.0 } else { mix(1.0, std.f64.exp(-4.5 * f) * std.f64.sqrt(1.0 - f), q.b / 100.0) }, u: 1.0 }
+    }
+    if g.open > 0.0 {
+        let a = std.f64.pow(most(0.0, 1.0 - p / g.open), 0.7)
+        if q.rise > 0.0 { a = a * least(1.0, std.f64.pow(p / least(q.rise, g.open * 0.6), 1.3)) }
+        return Now { n: n + q.pat[0], a, u: 1.0 }
+    }
+    let i: u64 = 0
+    while i + 1 < q.pat_n && p >= q.edge[i] { i += 1 }
+    let from = if i > 0 { q.edge[i - 1] } else { 0.0 }
+    let f = (p - from) / (q.edge[i] - from)
+    let a = if q.o.fall { clip((0.96 - f) / 0.2, 0.0, 1.0) * std.f64.exp(-mix(q.o.fall_lo, q.o.fall_hi, q.x[0]) * f) } else if f > 0.93 { 0.0 } else { std.f64.exp(-mix(0.0, 2.2, q.x[0]) * f) }
+    a = a * mix(1.0, 1.0 - p * 0.8, if q.rise > 0.0 { q.x[6] * (1.0 - q.rise) } else { q.x[6] })
+    // A rising phrase also softens the front of each note, so it swells in without ticking.
+    if q.rise > 0.0 { a = a * least(1.0, std.f64.pow(p / q.rise, 1.3)) * least(1.0, f / (0.32 * q.rise)) }
+    Now { n: n + q.pat[i], a, u: 1.0 }
+}

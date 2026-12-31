@@ -1,0 +1,9 @@
+namespace zap
+
+/// zap ENGINE TYPE SEED VERSION: says how long the sound is, for checking a build by hand.
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let a = std.os.args()
+    let out: Vec<f32> = Vec.filled(100000, 0.0)
+    let n = hit(std.num.parse_u64(a[3])?.to_u32(), std.num.parse_u64(a[0])?.to_u32(), std.num.parse_u64(a[1])?.to_u32(), std.num.parse_u64(a[2])?.to_u32(), 0.0, [], [], 44100.0, 1.0, 0.0, 0u32, mut out)
+    std.sys.Stdio.write_out("$n samples\n")?
+}

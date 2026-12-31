@@ -1,0 +1,472 @@
+/// What each Type of each engine is made of. Written by lab/tables.js from ui/src/engine.js: change it there.
+/// A recipe is never edited once anyone has heard it. A new idea gets a new version, so old sounds stay as they were.
+namespace zap
+
+/// The parts a Type can switch on.
+@derive(Copy)
+pub struct Traits {
+    pub acid: bool = false
+    pub bend: bool = false
+    pub buzz: bool = false
+    pub clash: bool = false
+    pub drift: bool = false
+    pub ease: bool = false
+    pub flurry: bool = false
+    pub middle: bool = false
+    pub pair: bool = false
+    pub rise: bool = false
+    pub sink: bool = false
+    pub square: bool = false
+    pub stack: bool = false
+    pub struck: bool = false
+    pub sub: bool = false
+    pub swarm: bool = false
+    pub thin: bool = false
+    pub tri: bool = false
+    pub wire: bool = false
+    pub d: bool = false
+    pub d_lo: f64 = 0.0
+    pub d_hi: f64 = 0.0
+    pub shot: bool = false
+    pub shot_lo: f64 = 0.0
+    pub shot_hi: f64 = 0.0
+    pub fall: bool = false
+    pub fall_lo: f64 = 0.0
+    pub fall_hi: f64 = 0.0
+    pub oct: f64 = 0.0
+    pub floor: f64 = 0.0
+    pub ramp: f64 = 0.0
+    pub ring: f64 = 0.0
+    pub pat: u32 = 0u32
+}
+
+/// `r` holds the lowest and highest place a roll may put each of the eight knobs, in real units.
+@derive(Copy)
+pub struct Recipe {
+    pub r: [f64; 16]
+    pub o: Traits
+}
+
+priv fn zap_snap_v2(die: f64) -> Recipe {
+    let left = die
+    if left < 0.5 { return Recipe { r: [41.0, 57.0, 3.6, 6.0, 0.45, 0.95, 32.0, 90.0, 0.0, 30.0, 0.0, 14.0, 0.0, 6.0, 0.0, 35.0], o: Traits { d: true, d_lo: 2.0, d_hi: 3.5 } } }
+    left -= 0.5
+    Recipe { r: [62.0, 77.0, 3.0, 5.0, 0.45, 0.95, 32.0, 90.0, 0.0, 30.0, 0.0, 14.0, 0.0, 6.0, 0.0, 35.0], o: Traits { d: true, d_lo: 2.0, d_hi: 3.5 } }
+}
+
+priv fn zap_snap_v1(die: f64) -> Recipe {
+    Recipe { r: [41.0, 60.0, 3.6, 6.0, 0.45, 0.95, 32.0, 85.0, 0.0, 25.0, 0.0, 12.0, 0.0, 6.0, 0.0, 35.0], o: Traits { d: true, d_lo: 2.0, d_hi: 3.5 } }
+}
+
+priv fn zap_pew_v2(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [45.0, 55.0, 2.4, 4.4, 0.2, 0.5, 100.0, 250.0, 0.0, 45.0, 0.0, 10.0, 0.0, 5.0, 0.0, 25.0], o: Traits { d: true, d_lo: 1.2, d_hi: 2.6, tri: true } } }
+    left -= 0.2
+    Recipe { r: [58.0, 76.0, 2.4, 4.4, -0.05, 0.4, 100.0, 250.0, 0.0, 45.0, 0.0, 10.0, 0.0, 5.0, 0.0, 25.0], o: Traits { d: true, d_lo: 1.2, d_hi: 2.6, tri: true } }
+}
+
+priv fn zap_pew_v1(die: f64) -> Recipe {
+    Recipe { r: [45.0, 67.0, 2.6, 4.8, -0.05, 0.4, 100.0, 250.0, 0.0, 45.0, 0.0, 10.0, 0.0, 5.0, 0.0, 25.0], o: Traits { d: true, d_lo: 1.2, d_hi: 2.6, tri: true } }
+}
+
+priv fn zap_acid_v2(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [40.0, 53.0, 3.6, 6.2, 0.05, 0.55, 90.0, 320.0, 62.0, 92.0, 0.0, 12.0, 0.0, 6.0, 10.0, 50.0], o: Traits { d: true, d_lo: 1.2, d_hi: 2.6, acid: true } } }
+    left -= 0.2
+    Recipe { r: [59.0, 73.0, 2.8, 4.8, 0.05, 0.55, 90.0, 320.0, 62.0, 92.0, 0.0, 12.0, 0.0, 6.0, 10.0, 50.0], o: Traits { d: true, d_lo: 1.2, d_hi: 2.6, acid: true } }
+}
+
+priv fn zap_acid_v1(die: f64) -> Recipe {
+    Recipe { r: [40.0, 56.0, 3.6, 6.2, 0.05, 0.6, 90.0, 320.0, 62.0, 96.0, 0.0, 8.0, 0.0, 6.0, 15.0, 65.0], o: Traits { d: true, d_lo: 1.0, d_hi: 2.2, acid: true } }
+}
+
+priv fn zap_metal_v4(die: f64) -> Recipe {
+    let left = die
+    if left < 0.1 { return Recipe { r: [45.0, 55.0, 2.4, 4.4, 0.15, 0.75, 230.0, 450.0, 30.0, 85.0, 70.0, 100.0, 0.0, 5.0, 0.0, 22.0], o: Traits { d: true, d_lo: 4.0, d_hi: 8.0, clash: true, struck: true } } }
+    left -= 0.1
+    if left < 0.1 { return Recipe { r: [45.0, 55.0, 2.4, 4.4, 0.15, 0.75, 230.0, 450.0, 30.0, 85.0, 70.0, 100.0, 0.0, 5.0, 0.0, 22.0], o: Traits { d: true, d_lo: 0.6, d_hi: 1.5, clash: true, wire: true } } }
+    left -= 0.1
+    if left < 0.4 { return Recipe { r: [58.0, 74.0, 2.4, 4.4, 0.15, 0.75, 230.0, 450.0, 30.0, 85.0, 70.0, 100.0, 0.0, 5.0, 0.0, 22.0], o: Traits { d: true, d_lo: 0.6, d_hi: 1.5, clash: true, wire: true } } }
+    left -= 0.4
+    Recipe { r: [58.0, 74.0, 2.4, 4.4, 0.15, 0.75, 230.0, 450.0, 30.0, 85.0, 70.0, 100.0, 0.0, 5.0, 0.0, 22.0], o: Traits { d: true, d_lo: 4.0, d_hi: 8.0, clash: true, struck: true } }
+}
+
+priv fn zap_metal_v3(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [43.0, 54.0, 2.2, 4.4, 0.0, 0.5, 190.0, 420.0, 5.0, 35.0, 60.0, 100.0, 0.0, 6.0, 0.0, 45.0], o: Traits { d: true, d_lo: 1.0, d_hi: 2.0, clash: true, ring: 0.5 } } }
+    left -= 0.2
+    Recipe { r: [57.0, 74.0, 2.2, 4.4, 0.0, 0.5, 190.0, 420.0, 5.0, 35.0, 60.0, 100.0, 0.0, 6.0, 0.0, 45.0], o: Traits { d: true, d_lo: 1.0, d_hi: 2.0, clash: true, ring: 0.5 } }
+}
+
+priv fn zap_metal_v2(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [43.0, 54.0, 2.0, 4.4, 0.05, 0.6, 80.0, 280.0, 0.0, 35.0, 45.0, 100.0, 0.0, 8.0, 0.0, 45.0], o: Traits { d: true, d_lo: 1.5, d_hi: 3.2, clash: true } } }
+    left -= 0.2
+    Recipe { r: [57.0, 74.0, 2.0, 4.4, 0.05, 0.6, 80.0, 280.0, 0.0, 35.0, 45.0, 100.0, 0.0, 8.0, 0.0, 45.0], o: Traits { d: true, d_lo: 1.5, d_hi: 3.2, clash: true } }
+}
+
+priv fn zap_metal_v1(die: f64) -> Recipe {
+    Recipe { r: [43.0, 65.0, 2.0, 4.6, 0.05, 0.7, 70.0, 280.0, 0.0, 30.0, 45.0, 100.0, 0.0, 8.0, 0.0, 45.0], o: Traits { d: true, d_lo: 1.5, d_hi: 3.2, clash: true } }
+}
+
+priv fn zap_static_v2(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [43.0, 54.0, 2.8, 5.0, 0.3, 0.7, 60.0, 260.0, 0.0, 30.0, 0.0, 30.0, 72.0, 100.0, 0.0, 50.0], o: Traits { d: true, d_lo: 1.4, d_hi: 3.0 } } }
+    left -= 0.2
+    Recipe { r: [58.0, 76.0, 2.8, 5.0, 0.0, 0.6, 60.0, 260.0, 0.0, 30.0, 0.0, 30.0, 72.0, 100.0, 0.0, 50.0], o: Traits { d: true, d_lo: 1.4, d_hi: 3.0 } }
+}
+
+priv fn zap_static_v1(die: f64) -> Recipe {
+    Recipe { r: [43.0, 67.0, 2.8, 5.5, 0.0, 0.7, 50.0, 260.0, 0.0, 30.0, 0.0, 30.0, 68.0, 100.0, 0.0, 50.0], o: Traits { d: true, d_lo: 1.4, d_hi: 3.0 } }
+}
+
+priv fn zip_flick_v1(die: f64) -> Recipe {
+    Recipe { r: [92.0, 112.0, 1.4, 2.6, -0.4, 0.3, 40.0, 80.0, 0.0, 20.0, 0.0, 10.0, 0.0, 5.0, 0.0, 20.0], o: Traits {} }
+}
+
+priv fn zip_yank_v2(die: f64) -> Recipe {
+    let left = die
+    if left < 0.3 { return Recipe { r: [92.0, 104.0, 3.8, 4.8, -0.95, -0.5, 150.0, 420.0, 0.0, 45.0, 0.0, 20.0, 0.0, 10.0, 0.0, 40.0], o: Traits { tri: true } } }
+    left -= 0.3
+    Recipe { r: [96.0, 116.0, 2.0, 3.4, -0.95, -0.5, 150.0, 420.0, 0.0, 45.0, 0.0, 20.0, 0.0, 10.0, 0.0, 40.0], o: Traits { tri: true } }
+}
+
+priv fn zip_yank_v1(die: f64) -> Recipe {
+    Recipe { r: [92.0, 116.0, 2.6, 4.8, -0.95, -0.55, 150.0, 420.0, 0.0, 45.0, 0.0, 20.0, 0.0, 10.0, 0.0, 40.0], o: Traits { tri: true } }
+}
+
+priv fn zip_acid_v4(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [98.0, 114.0, 3.2, 4.8, -0.6, 0.1, 110.0, 340.0, 62.0, 94.0, 0.0, 12.0, 0.0, 6.0, 10.0, 50.0], o: Traits { acid: true, middle: true } } }
+    left -= 0.2
+    Recipe { r: [98.0, 114.0, 3.2, 4.8, -0.6, 0.1, 110.0, 340.0, 62.0, 94.0, 0.0, 12.0, 0.0, 6.0, 10.0, 50.0], o: Traits { acid: true, floor: 56.0, middle: true } }
+}
+
+priv fn zip_acid_v3(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [98.0, 114.0, 3.2, 4.8, -0.6, 0.1, 110.0, 340.0, 62.0, 94.0, 0.0, 12.0, 0.0, 6.0, 10.0, 50.0], o: Traits { acid: true, ease: true } } }
+    left -= 0.2
+    Recipe { r: [98.0, 114.0, 3.2, 4.8, -0.6, 0.1, 110.0, 340.0, 62.0, 94.0, 0.0, 12.0, 0.0, 6.0, 10.0, 50.0], o: Traits { acid: true, floor: 56.0, ease: true } }
+}
+
+priv fn zip_acid_v2(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [98.0, 114.0, 3.2, 4.8, -0.6, 0.1, 110.0, 340.0, 62.0, 94.0, 0.0, 12.0, 0.0, 6.0, 10.0, 50.0], o: Traits { acid: true } } }
+    left -= 0.2
+    Recipe { r: [98.0, 114.0, 3.2, 4.8, -0.6, 0.1, 110.0, 340.0, 62.0, 94.0, 0.0, 12.0, 0.0, 6.0, 10.0, 50.0], o: Traits { acid: true, floor: 56.0 } }
+}
+
+priv fn zip_acid_v1(die: f64) -> Recipe {
+    Recipe { r: [96.0, 114.0, 3.4, 5.2, -0.6, 0.1, 110.0, 340.0, 62.0, 96.0, 0.0, 8.0, 0.0, 6.0, 15.0, 65.0], o: Traits { acid: true } }
+}
+
+priv fn zip_metal_v1(die: f64) -> Recipe {
+    Recipe { r: [88.0, 108.0, 2.0, 4.0, -0.65, 0.0, 110.0, 380.0, 0.0, 35.0, 45.0, 100.0, 0.0, 8.0, 30.0, 85.0], o: Traits { clash: true } }
+}
+
+priv fn zip_static_v1(die: f64) -> Recipe {
+    Recipe { r: [96.0, 118.0, 2.4, 4.8, -0.7, 0.1, 90.0, 400.0, 0.0, 30.0, 0.0, 30.0, 68.0, 100.0, 0.0, 50.0], o: Traits {} }
+}
+
+priv fn laser_blaster_v1(die: f64) -> Recipe {
+    Recipe { r: [50.0, 67.0, 2.4, 4.4, 5.0, 10.0, 380.0, 900.0, 0.0, 50.0, 0.0, 35.0, 0.0, 12.0, 0.0, 45.0], o: Traits { shot: true, shot_lo: 2.0, shot_hi: 4.0 } }
+}
+
+priv fn laser_raygun_v1(die: f64) -> Recipe {
+    Recipe { r: [58.0, 80.0, 0.8, 2.6, 14.0, 25.0, 260.0, 800.0, 0.0, 60.0, 0.0, 45.0, 0.0, 10.0, 0.0, 50.0], o: Traits { shot: true, shot_lo: 0.0, shot_hi: 0.5, drift: true } }
+}
+
+priv fn laser_overload_v1(die: f64) -> Recipe {
+    Recipe { r: [52.0, 74.0, 1.8, 3.8, 9.0, 14.0, 420.0, 1000.0, 0.0, 50.0, 0.0, 45.0, 0.0, 12.0, 0.0, 55.0], o: Traits { shot: true, shot_lo: 0.8, shot_hi: 2.0, ramp: 1.0, rise: true } }
+}
+
+priv fn laser_meltdown_v1(die: f64) -> Recipe {
+    Recipe { r: [60.0, 78.0, 1.4, 3.2, 9.0, 17.0, 550.0, 1200.0, 0.0, 60.0, 5.0, 60.0, 0.0, 14.0, 10.0, 65.0], o: Traits { shot: true, shot_lo: 0.4, shot_hi: 1.6, ramp: -1.0, sink: true } }
+}
+
+priv fn laser_swarm_v1(die: f64) -> Recipe {
+    Recipe { r: [55.0, 76.0, 1.2, 3.2, 6.0, 15.0, 350.0, 1000.0, 0.0, 45.0, 0.0, 45.0, 0.0, 12.0, 0.0, 45.0], o: Traits { shot: true, shot_lo: 0.3, shot_hi: 1.8, swarm: true } }
+}
+
+priv fn chirp_bird_v1(die: f64) -> Recipe {
+    Recipe { r: [89.0, 89.0, 4.0, 12.0, -0.3, 0.5, 35.0, 90.0, 0.0, 12.0, 0.0, 12.0, 0.0, 4.0, 0.0, 12.0], o: Traits { oct: 1.0, d: true, d_lo: 0.6, d_hi: 1.8 } }
+}
+
+priv fn chirp_drip_v1(die: f64) -> Recipe {
+    Recipe { r: [89.0, 89.0, 2.0, 7.0, -0.7, -0.1, 60.0, 160.0, 0.0, 5.0, 0.0, 5.0, 0.0, 2.0, 0.0, 8.0], o: Traits { d: true, d_lo: 3.0, d_hi: 5.0 } }
+}
+
+priv fn chirp_sulk_v1(die: f64) -> Recipe {
+    Recipe { r: [89.0, 89.0, -7.0, -2.0, -0.3, 0.4, 80.0, 200.0, 10.0, 45.0, 0.0, 12.0, 0.0, 4.0, 0.0, 18.0], o: Traits { oct: -1.0, d: true, d_lo: 0.8, d_hi: 2.0, tri: true } }
+}
+
+priv fn chirp_croak_v1(die: f64) -> Recipe {
+    Recipe { r: [89.0, 89.0, -5.0, 5.0, -0.4, 0.4, 70.0, 200.0, 20.0, 70.0, 30.0, 85.0, 0.0, 18.0, 10.0, 60.0], o: Traits { oct: -2.0, d: true, d_lo: 0.4, d_hi: 1.4, buzz: true, clash: true } }
+}
+
+priv fn chirp_rubber_v1(die: f64) -> Recipe {
+    Recipe { r: [89.0, 89.0, 5.0, 12.0, -0.2, 0.5, 60.0, 160.0, 50.0, 95.0, 0.0, 12.0, 0.0, 6.0, 5.0, 35.0], o: Traits { oct: -1.0, d: true, d_lo: 0.4, d_hi: 1.5, bend: true, thin: true } }
+}
+
+priv fn beep_pip_v2(die: f64) -> Recipe {
+    let left = die
+    if left < 0.16 { return Recipe { r: [77.0, 77.0, 1.0, 1.0, 70.0, 100.0, 90.0, 260.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], o: Traits { oct: 1.0 } } }
+    left -= 0.16
+    if left < 0.16 { return Recipe { r: [77.0, 77.0, 1.0, 1.0, 0.0, 15.0, 15.0, 45.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], o: Traits { oct: 2.0 } } }
+    left -= 0.16
+    if left < 0.17 { return Recipe { r: [77.0, 77.0, 1.0, 1.0, 0.0, 15.0, 80.0, 200.0, 18.0, 45.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], o: Traits {} } }
+    left -= 0.17
+    if left < 0.17 { return Recipe { r: [77.0, 77.0, 1.0, 1.0, 30.0, 90.0, 60.0, 200.0, 0.0, 0.0, 28.0, 60.0, 0.0, 0.0, 0.0, 0.0], o: Traits { oct: 1.0 } } }
+    left -= 0.17
+    if left < 0.16 { return Recipe { r: [77.0, 77.0, 1.0, 1.0, 40.0, 100.0, 50.0, 180.0, 0.0, 0.0, 30.0, 65.0, 0.0, 0.0, 0.0, 0.0], o: Traits {} } }
+    left -= 0.16
+    Recipe { r: [77.0, 77.0, 1.0, 1.0, 0.0, 15.0, 25.0, 160.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], o: Traits { oct: 1.0 } }
+}
+
+priv fn beep_pip_v1(die: f64) -> Recipe {
+    Recipe { r: [77.0, 77.0, 1.0, 1.0, 0.0, 15.0, 30.0, 110.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], o: Traits { oct: 1.0 } }
+}
+
+priv fn beep_sheffield_v2(die: f64) -> Recipe {
+    Recipe { r: [77.0, 77.0, 1.0, 1.0, 12.0, 60.0, 110.0, 280.0, 0.0, 12.0, 6.0, 38.0, 0.0, 0.0, 0.0, 9.0], o: Traits { sub: true } }
+}
+
+priv fn beep_sheffield_v1(die: f64) -> Recipe {
+    Recipe { r: [77.0, 77.0, 1.0, 1.0, 0.0, 40.0, 110.0, 260.0, 0.0, 12.0, 8.0, 38.0, 0.0, 0.0, 0.0, 25.0], o: Traits { sub: true } }
+}
+
+priv fn beep_chip_v1(die: f64) -> Recipe {
+    Recipe { r: [77.0, 77.0, 1.0, 1.0, 0.0, 30.0, 35.0, 130.0, 65.0, 100.0, 0.0, 5.0, 0.0, 0.0, 0.0, 30.0], o: Traits { square: true } }
+}
+
+priv fn beep_alarm_v1(die: f64) -> Recipe {
+    Recipe { r: [77.0, 77.0, 2.0, 3.0, 0.0, 12.0, 130.0, 320.0, 55.0, 100.0, 0.0, 25.0, 0.0, 4.0, 10.0, 55.0], o: Traits { oct: 1.0, square: true } }
+}
+
+priv fn beep_dial_v1(die: f64) -> Recipe {
+    Recipe { r: [77.0, 77.0, 1.0, 1.0, 0.0, 10.0, 60.0, 190.0, 0.0, 10.0, 0.0, 8.0, 0.0, 0.0, 0.0, 22.0], o: Traits { pair: true } }
+}
+
+priv fn arp_coin_v4(die: f64) -> Recipe {
+    let left = die
+    if left < 0.07 { return Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 260.0, 700.0, 30.0, 100.0, 0.0, 12.0, 35.0, 80.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true } } }
+    left -= 0.07
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 220.0, 520.0, 30.0, 100.0, 0.0, 12.0, 0.0, 0.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true, flurry: true } } }
+    left -= 0.06
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 340.0, 700.0, 30.0, 100.0, 0.0, 12.0, 12.0, 30.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true, flurry: true } } }
+    left -= 0.06
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 300.0, 700.0, 30.0, 100.0, 0.0, 12.0, 15.0, 45.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true, stack: true } } }
+    left -= 0.06
+    Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 110.0, 260.0, 30.0, 100.0, 0.0, 12.0, 0.0, 0.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true } }
+}
+
+priv fn arp_coin_v3(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 260.0, 700.0, 30.0, 100.0, 0.0, 12.0, 35.0, 80.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true } } }
+    left -= 0.2
+    if left < 0.11 { return Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 220.0, 520.0, 30.0, 100.0, 0.0, 12.0, 0.0, 0.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true, flurry: true } } }
+    left -= 0.11
+    if left < 0.11 { return Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 340.0, 700.0, 30.0, 100.0, 0.0, 12.0, 12.0, 30.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true, flurry: true } } }
+    left -= 0.11
+    if left < 0.1 { return Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 300.0, 700.0, 30.0, 100.0, 0.0, 12.0, 15.0, 45.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true, stack: true } } }
+    left -= 0.1
+    Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 110.0, 260.0, 30.0, 100.0, 0.0, 12.0, 0.0, 0.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true } }
+}
+
+priv fn arp_coin_v1(die: f64) -> Recipe {
+    Recipe { r: [65.0, 65.0, 3.0, 12.0, 2.0, 2.0, 110.0, 260.0, 30.0, 100.0, 0.0, 12.0, 0.0, 0.0, 0.0, 30.0], o: Traits { oct: 1.0, square: true } }
+}
+
+priv fn arp_ladder_v4(die: f64) -> Recipe {
+    let left = die
+    if left < 0.07 { return Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 260.0, 700.0, 20.0, 100.0, 0.0, 15.0, 35.0, 80.0, 0.0, 35.0], o: Traits { pat: 1, square: true } } }
+    left -= 0.07
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 220.0, 520.0, 20.0, 100.0, 0.0, 15.0, 0.0, 0.0, 0.0, 35.0], o: Traits { pat: 1, square: true, flurry: true } } }
+    left -= 0.06
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 340.0, 700.0, 20.0, 100.0, 0.0, 15.0, 12.0, 30.0, 0.0, 35.0], o: Traits { pat: 1, square: true, flurry: true } } }
+    left -= 0.06
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 300.0, 700.0, 20.0, 100.0, 0.0, 15.0, 15.0, 45.0, 0.0, 35.0], o: Traits { pat: 1, square: true, stack: true } } }
+    left -= 0.06
+    Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 130.0, 380.0, 20.0, 100.0, 0.0, 15.0, 0.0, 0.0, 0.0, 35.0], o: Traits { pat: 1, square: true } }
+}
+
+priv fn arp_ladder_v3(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 260.0, 700.0, 20.0, 100.0, 0.0, 15.0, 35.0, 80.0, 0.0, 35.0], o: Traits { pat: 1, square: true } } }
+    left -= 0.2
+    if left < 0.11 { return Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 220.0, 520.0, 20.0, 100.0, 0.0, 15.0, 0.0, 0.0, 0.0, 35.0], o: Traits { pat: 1, square: true, flurry: true } } }
+    left -= 0.11
+    if left < 0.11 { return Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 340.0, 700.0, 20.0, 100.0, 0.0, 15.0, 12.0, 30.0, 0.0, 35.0], o: Traits { pat: 1, square: true, flurry: true } } }
+    left -= 0.11
+    if left < 0.1 { return Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 300.0, 700.0, 20.0, 100.0, 0.0, 15.0, 15.0, 45.0, 0.0, 35.0], o: Traits { pat: 1, square: true, stack: true } } }
+    left -= 0.1
+    Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 130.0, 380.0, 20.0, 100.0, 0.0, 15.0, 0.0, 0.0, 0.0, 35.0], o: Traits { pat: 1, square: true } }
+}
+
+priv fn arp_ladder_v1(die: f64) -> Recipe {
+    Recipe { r: [65.0, 65.0, 19.0, 36.0, 4.0, 8.0, 130.0, 380.0, 20.0, 100.0, 0.0, 15.0, 0.0, 0.0, 0.0, 35.0], o: Traits { pat: 1, square: true } }
+}
+
+priv fn arp_tumble_v4(die: f64) -> Recipe {
+    let left = die
+    if left < 0.07 { return Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 260.0, 700.0, 0.0, 70.0, 0.0, 40.0, 35.0, 80.0, 0.0, 45.0], o: Traits { pat: 2 } } }
+    left -= 0.07
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 220.0, 520.0, 0.0, 70.0, 0.0, 40.0, 0.0, 0.0, 0.0, 45.0], o: Traits { pat: 2, flurry: true } } }
+    left -= 0.06
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 340.0, 700.0, 0.0, 70.0, 0.0, 40.0, 12.0, 30.0, 0.0, 45.0], o: Traits { pat: 2, flurry: true } } }
+    left -= 0.06
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 300.0, 700.0, 0.0, 70.0, 0.0, 40.0, 15.0, 45.0, 0.0, 45.0], o: Traits { pat: 2, stack: true } } }
+    left -= 0.06
+    Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 130.0, 360.0, 0.0, 70.0, 0.0, 40.0, 0.0, 0.0, 0.0, 45.0], o: Traits { pat: 2 } }
+}
+
+priv fn arp_tumble_v3(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 260.0, 700.0, 0.0, 70.0, 0.0, 40.0, 35.0, 80.0, 0.0, 45.0], o: Traits { pat: 2 } } }
+    left -= 0.2
+    if left < 0.11 { return Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 220.0, 520.0, 0.0, 70.0, 0.0, 40.0, 0.0, 0.0, 0.0, 45.0], o: Traits { pat: 2, flurry: true } } }
+    left -= 0.11
+    if left < 0.11 { return Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 340.0, 700.0, 0.0, 70.0, 0.0, 40.0, 12.0, 30.0, 0.0, 45.0], o: Traits { pat: 2, flurry: true } } }
+    left -= 0.11
+    if left < 0.1 { return Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 300.0, 700.0, 0.0, 70.0, 0.0, 40.0, 15.0, 45.0, 0.0, 45.0], o: Traits { pat: 2, stack: true } } }
+    left -= 0.1
+    Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 130.0, 360.0, 0.0, 70.0, 0.0, 40.0, 0.0, 0.0, 0.0, 45.0], o: Traits { pat: 2 } }
+}
+
+priv fn arp_tumble_v1(die: f64) -> Recipe {
+    Recipe { r: [65.0, 65.0, 26.0, 46.0, 5.0, 8.0, 130.0, 360.0, 0.0, 70.0, 0.0, 40.0, 0.0, 8.0, 0.0, 45.0], o: Traits { pat: 2 } }
+}
+
+priv fn arp_mainframe_v4(die: f64) -> Recipe {
+    let left = die
+    if left < 0.07 { return Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 260.0, 700.0, 0.0, 80.0, 0.0, 45.0, 35.0, 80.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3 } } }
+    left -= 0.07
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 220.0, 520.0, 0.0, 80.0, 0.0, 45.0, 0.0, 0.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3, flurry: true } } }
+    left -= 0.06
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 340.0, 700.0, 0.0, 80.0, 0.0, 45.0, 12.0, 30.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3, flurry: true } } }
+    left -= 0.06
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 300.0, 700.0, 0.0, 80.0, 0.0, 45.0, 15.0, 45.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3, stack: true } } }
+    left -= 0.06
+    Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 160.0, 420.0, 0.0, 80.0, 0.0, 45.0, 0.0, 0.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3 } }
+}
+
+priv fn arp_mainframe_v3(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 260.0, 700.0, 0.0, 80.0, 0.0, 45.0, 35.0, 80.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3 } } }
+    left -= 0.2
+    if left < 0.11 { return Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 220.0, 520.0, 0.0, 80.0, 0.0, 45.0, 0.0, 0.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3, flurry: true } } }
+    left -= 0.11
+    if left < 0.11 { return Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 340.0, 700.0, 0.0, 80.0, 0.0, 45.0, 12.0, 30.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3, flurry: true } } }
+    left -= 0.11
+    if left < 0.1 { return Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 300.0, 700.0, 0.0, 80.0, 0.0, 45.0, 15.0, 45.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3, stack: true } } }
+    left -= 0.1
+    Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 160.0, 420.0, 0.0, 80.0, 0.0, 45.0, 0.0, 0.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3 } }
+}
+
+priv fn arp_mainframe_v1(die: f64) -> Recipe {
+    Recipe { r: [65.0, 65.0, 15.0, 31.0, 4.0, 8.0, 160.0, 420.0, 0.0, 80.0, 0.0, 45.0, 0.0, 5.0, 0.0, 40.0], o: Traits { oct: 1.0, pat: 3 } }
+}
+
+priv fn arp_dread_v4(die: f64) -> Recipe {
+    let left = die
+    if left < 0.07 { return Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 5.0, 260.0, 700.0, 5.0, 50.0, 10.0, 55.0, 35.0, 80.0, 5.0, 45.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6 } } }
+    left -= 0.07
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 5.0, 220.0, 520.0, 5.0, 50.0, 10.0, 55.0, 0.0, 0.0, 5.0, 45.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6, flurry: true } } }
+    left -= 0.06
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 5.0, 340.0, 700.0, 5.0, 50.0, 10.0, 55.0, 12.0, 30.0, 5.0, 45.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6, flurry: true } } }
+    left -= 0.06
+    if left < 0.06 { return Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 5.0, 300.0, 700.0, 5.0, 50.0, 10.0, 55.0, 15.0, 45.0, 5.0, 45.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6, stack: true } } }
+    left -= 0.06
+    Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 5.0, 160.0, 440.0, 5.0, 50.0, 10.0, 55.0, 0.0, 0.0, 5.0, 45.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6 } }
+}
+
+priv fn arp_dread_v3(die: f64) -> Recipe {
+    let left = die
+    if left < 0.2 { return Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 5.0, 260.0, 700.0, 5.0, 50.0, 10.0, 55.0, 35.0, 80.0, 5.0, 45.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6 } } }
+    left -= 0.2
+    if left < 0.11 { return Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 5.0, 220.0, 520.0, 5.0, 50.0, 10.0, 55.0, 0.0, 0.0, 5.0, 45.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6, flurry: true } } }
+    left -= 0.11
+    if left < 0.11 { return Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 5.0, 340.0, 700.0, 5.0, 50.0, 10.0, 55.0, 12.0, 30.0, 5.0, 45.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6, flurry: true } } }
+    left -= 0.11
+    if left < 0.1 { return Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 5.0, 300.0, 700.0, 5.0, 50.0, 10.0, 55.0, 15.0, 45.0, 5.0, 45.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6, stack: true } } }
+    left -= 0.1
+    Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 5.0, 160.0, 440.0, 5.0, 50.0, 10.0, 55.0, 0.0, 0.0, 5.0, 45.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6 } }
+}
+
+priv fn arp_dread_v2(die: f64) -> Recipe {
+    Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 6.0, 200.0, 480.0, 10.0, 62.0, 5.0, 60.0, 0.0, 6.0, 5.0, 50.0], o: Traits { pat: 4, clash: true, fall: true, fall_lo: 1.3, fall_hi: 2.6 } }
+}
+
+priv fn arp_dread_v1(die: f64) -> Recipe {
+    Recipe { r: [65.0, 65.0, 7.0, 20.0, 3.0, 7.0, 160.0, 480.0, 10.0, 80.0, 5.0, 60.0, 0.0, 6.0, 5.0, 55.0], o: Traits { pat: 4, clash: true } }
+}
+
+/// The recipe for version `v` of a Type, or the newest one before it. `die` picks between its alternatives.
+pub fn recipe_for(v: u32, e: u32, t: u32, die: f64) -> Recipe {
+    let at = e * 10u32 + t
+    if at == 0u32 && v >= 2u32 { return zap_snap_v2(die) }
+    if at == 0u32 { return zap_snap_v1(die) }
+    if at == 1u32 && v >= 2u32 { return zap_pew_v2(die) }
+    if at == 1u32 { return zap_pew_v1(die) }
+    if at == 2u32 && v >= 2u32 { return zap_acid_v2(die) }
+    if at == 2u32 { return zap_acid_v1(die) }
+    if at == 3u32 && v >= 4u32 { return zap_metal_v4(die) }
+    if at == 3u32 && v >= 3u32 { return zap_metal_v3(die) }
+    if at == 3u32 && v >= 2u32 { return zap_metal_v2(die) }
+    if at == 3u32 { return zap_metal_v1(die) }
+    if at == 4u32 && v >= 2u32 { return zap_static_v2(die) }
+    if at == 4u32 { return zap_static_v1(die) }
+    if at == 10u32 { return zip_flick_v1(die) }
+    if at == 11u32 && v >= 2u32 { return zip_yank_v2(die) }
+    if at == 11u32 { return zip_yank_v1(die) }
+    if at == 12u32 && v >= 4u32 { return zip_acid_v4(die) }
+    if at == 12u32 && v >= 3u32 { return zip_acid_v3(die) }
+    if at == 12u32 && v >= 2u32 { return zip_acid_v2(die) }
+    if at == 12u32 { return zip_acid_v1(die) }
+    if at == 13u32 { return zip_metal_v1(die) }
+    if at == 14u32 { return zip_static_v1(die) }
+    if at == 20u32 { return laser_blaster_v1(die) }
+    if at == 21u32 { return laser_raygun_v1(die) }
+    if at == 22u32 { return laser_overload_v1(die) }
+    if at == 23u32 { return laser_meltdown_v1(die) }
+    if at == 24u32 { return laser_swarm_v1(die) }
+    if at == 30u32 { return chirp_bird_v1(die) }
+    if at == 31u32 { return chirp_drip_v1(die) }
+    if at == 32u32 { return chirp_sulk_v1(die) }
+    if at == 33u32 { return chirp_croak_v1(die) }
+    if at == 34u32 { return chirp_rubber_v1(die) }
+    if at == 40u32 && v >= 2u32 { return beep_pip_v2(die) }
+    if at == 40u32 { return beep_pip_v1(die) }
+    if at == 41u32 && v >= 2u32 { return beep_sheffield_v2(die) }
+    if at == 41u32 { return beep_sheffield_v1(die) }
+    if at == 42u32 { return beep_chip_v1(die) }
+    if at == 43u32 { return beep_alarm_v1(die) }
+    if at == 44u32 { return beep_dial_v1(die) }
+    if at == 50u32 && v >= 4u32 { return arp_coin_v4(die) }
+    if at == 50u32 && v >= 3u32 { return arp_coin_v3(die) }
+    if at == 50u32 { return arp_coin_v1(die) }
+    if at == 51u32 && v >= 4u32 { return arp_ladder_v4(die) }
+    if at == 51u32 && v >= 3u32 { return arp_ladder_v3(die) }
+    if at == 51u32 { return arp_ladder_v1(die) }
+    if at == 52u32 && v >= 4u32 { return arp_tumble_v4(die) }
+    if at == 52u32 && v >= 3u32 { return arp_tumble_v3(die) }
+    if at == 52u32 { return arp_tumble_v1(die) }
+    if at == 53u32 && v >= 4u32 { return arp_mainframe_v4(die) }
+    if at == 53u32 && v >= 3u32 { return arp_mainframe_v3(die) }
+    if at == 53u32 { return arp_mainframe_v1(die) }
+    if at == 54u32 && v >= 4u32 { return arp_dread_v4(die) }
+    if at == 54u32 && v >= 3u32 { return arp_dread_v3(die) }
+    if at == 54u32 && v >= 2u32 { return arp_dread_v2(die) }
+    if at == 54u32 { return arp_dread_v1(die) }
+    zap_pew_v1(die)
+}
+
+/// Lowest and highest value of each knob, two by two, then its kind: 0 even, 1 by ear, 2 whole numbers.
+pub fn dials_of(e: u32) -> [f64; 24] {
+    if e == 0u32 { return [29.0, 77.0, 2.0, 1.0, 7.0, 0.0, -1.0, 1.0, 0.0, 20.0, 450.0, 1.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0] }
+    if e == 1u32 { return [77.0, 122.0, 2.0, 0.5, 5.5, 0.0, -1.0, 1.0, 0.0, 30.0, 500.0, 1.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0] }
+    if e == 2u32 { return [41.0, 89.0, 2.0, 0.3, 5.0, 0.0, 3.0, 30.0, 1.0, 150.0, 1200.0, 1.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0] }
+    if e == 3u32 { return [77.0, 101.0, 2.0, -12.0, 12.0, 0.0, -1.0, 1.0, 0.0, 20.0, 250.0, 1.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0] }
+    if e == 4u32 { return [65.0, 89.0, 2.0, 1.0, 5.0, 2.0, 0.0, 100.0, 0.0, 15.0, 500.0, 1.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0] }
+    [53.0, 77.0, 2.0, 1.0, 48.0, 2.0, 2.0, 10.0, 2.0, 40.0, 800.0, 1.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 0.0]
+}

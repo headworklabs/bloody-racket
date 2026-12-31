@@ -1,0 +1,110 @@
+namespace zap
+
+priv fn top_of(y: [f32]) -> f32 {
+    let top: f32 = 0.0
+    for i in 0..y.len() { if y[i].abs() > top { top = y[i].abs() } }
+    top
+}
+
+test "every roll of every type is finite, peaks at -1 dB, starts soon and ends on silence" {
+    let out: Vec<f32> = Vec.filled(192000 * 2, 0.0)
+    for e in 0..6 {
+        for t in 0..5 {
+            for seed in 1..9 {
+                let sr: f32 = if seed == 1 { 192000.0 } else if seed == 2 { 96000.0 } else if seed == 3 { 48000.0 } else { 44100.0 }
+                let n = hit(if seed > 5 { 2u32 } else { 4u32 }, e.to_u32(), t.to_u32(), seed.to_u32() * 977u32, 0.0, [], [], sr, 1.0, 0.0, 0u32, mut out).to_u64()
+                assert n > 600
+                assert n < out.len()
+                let y = out.slice(0, n)
+                for i in 0..n { assert std.f32.is_finite(y[i]) }
+                let top = top_of(y)
+                assert top > 0.88
+                assert top < 0.892
+                assert out[n - 1] == 0.0
+            }
+        }
+    }
+}
+
+test "blocks of any size add up to the same sound, and the live one is the saved one at its own loudness" {
+    let table: Vec<f32> = Vec.filled(80, 1.0)
+    // Swarm 9400, Dread 1961, a struck Metal and a wire.
+    for which in [(1u32, 2u32, 4u32, 9400u32), (1u32, 5u32, 4u32, 1961u32), (4u32, 0u32, 3u32, 3096u32), (4u32, 0u32, 3u32, 5785u32)] {
+        let (v, e, t, s) = which
+        assert measure_into(v, e, t, s, [], [], 48000.0, 0u32, 20u32, mut table) == 1u32
+        let whole_one: Vec<f32> = Vec.filled(96000, 0.0)
+        let n = hit(v, e, t, s, 0.0, [], [], 48000.0, 1.0, 0.0, 0u32, mut whole_one).to_u64()
+        let r = rack_open(48000.0)
+        assert r != 0
+        assert rack_strike(r, 2u32, v, e, t, s, 0.0, [], [], 1.0, 0.0, 0u32, table) == 1u32
+        let got: Vec<f32> = Vec.filled(96000, 0.0)
+        let at: u64 = 0
+        let size: u64 = 1
+        while at < n {
+            let m = if at + size > n { n } else { at + size }
+            let _ = rack_render(r, 2u32, 1.0, 1.0, mut got.items.slice_mut(at, m))
+            at = m
+            size = size * 2 % 509 + 1
+        }
+        let loud = table[47]
+        for i in 0..n { assert (got[i] - whole_one[i] * loud).abs() < 0.00001 }
+        assert rack_render(r, 2u32, 1.0, 1.0, mut got.items.slice_mut(0, 10)) == 0u32
+        rack_close(r)
+        assert rack_render(r, 2u32, 1.0, 1.0, mut got.items.slice_mut(0, 10)) == 0u32
+    }
+}
+
+test "letting go ends a sound over its tail, and a new sound cuts off only the last one on its own slot" {
+    let r = rack_open(44100.0)
+    let buf: Vec<f32> = Vec.filled(441, 0.0)
+    assert rack_strike(r, 0u32, 1u32, 2u32, 4u32, 9400u32, 0.0, [], [], 1.0, 120.0, 1u32, []) == 1u32
+    assert rack_strike(r, 1u32, 1u32, 2u32, 4u32, 9400u32, 0.0, [], [], 1.0, 120.0, 1u32, []) == 1u32
+    let _ = rack_render(r, 0u32, 1.0, 1.0, mut buf)
+    rack_release(r, 0u32, 50.0)
+    for _ in 0..5 { assert rack_render(r, 0u32, 1.0, 1.0, mut buf) == 1u32 }
+    let _ = rack_render(r, 0u32, 1.0, 1.0, mut buf)
+    assert rack_render(r, 0u32, 1.0, 1.0, mut buf) == 0u32
+    assert rack_render(r, 1u32, 1.0, 1.0, mut buf) == 1u32
+    assert rack_strike(r, 1u32, 1u32, 0u32, 1u32, 5u32, 0.0, [], [], 1.0, 0.0, 0u32, []) == 1u32
+    assert rack_render(r, 1u32, 1.0, 1.0, mut buf) == 2u32
+    assert rack_render(r, 1u32, 1.0, 1.0, mut buf) == 1u32
+    rack_quiet(r)
+    let _ = rack_render(r, 1u32, 1.0, 1.0, mut buf)
+    assert rack_render(r, 1u32, 1.0, 1.0, mut buf) == 0u32
+    rack_close(r)
+}
+
+test "a tail fades the end and leaves the front alone" {
+    let hard: Vec<f32> = Vec.filled(88200, 0.0)
+    let soft: Vec<f32> = Vec.filled(88200, 0.0)
+    let n = hit(1u32, 2u32, 4u32, 9400u32, 0.0, [], [], 44100.0, 1.0, 0.0, 0u32, mut hard).to_u64()
+    // Far more than the sound is long: gated, it may still only touch the last half.
+    assert hit(1u32, 2u32, 4u32, 9400u32, 0.0, [], [], 44100.0, 1.0, 5000.0, 1u32, mut soft).to_u64() == n
+    for i in 0..n / 2 - 200 { assert hard[i] == soft[i] }
+    assert top_of(soft.slice(n * 9 / 10, n)) < top_of(hard.slice(n * 9 / 10, n)) * 0.2
+}
+
+test "forty mutations and knobs at their ends stay safe" {
+    let out: Vec<f32> = Vec.filled(88200, 0.0)
+    let muts: [f32; 80] = [1.0; 80]
+    for i in 0..40 { muts[i * 2] = (i * 31 + 5).to_f32() }
+    for e in 0..6 {
+        for t in 0..5 {
+            for end in 0..2 {
+                let k: [f32; 8] = [end.to_f32(); 8]
+                let n = hit(4u32, e.to_u32(), t.to_u32(), 77u32, 24.0, muts, k, 44100.0, 0.3, 0.0, 0u32, mut out).to_u64()
+                assert n > 0
+                for i in 0..n { assert std.f32.is_finite(out[i]) }
+            }
+        }
+    }
+}
+
+test "numbers from a broken project are harmless" {
+    let out: Vec<f32> = Vec.filled(88200, 0.0)
+    let k: [f32; 8] = [std.f32.NAN, -5.0, 9.0, std.f32.INFINITY, 0.0, 1.0, std.f32.NAN, 2.0]
+    let m: [f32; 3] = [std.f32.NAN, std.f32.NAN, 3.0]
+    let n = hit(99u32, 77u32, 88u32, 4294967295u32, std.f32.NAN, m, k, std.f32.NAN, std.f32.NAN, std.f32.NAN, 9u32, mut out).to_u64()
+    assert n > 0
+    for i in 0..n { assert std.f32.is_finite(out[i]) }
+}
