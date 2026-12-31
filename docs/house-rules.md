@@ -24,6 +24,7 @@ Lines marked **(proposed)** are carried over from Donk by assumption. They haven
 5. **Say what's true.** Knobs show the sound's real settings in real units (ms, semitones, notes), not offsets from a hidden value.
 6. **Nothing gets lost.** Rolls go into history, good ones into presets, and locked knobs stay put.
 7. **No fiddling.** If a value matters, there's an easy way to hit it exactly.
+8. **No scientific displays.** No envelope, LFO or filter graphs. The hero shows the sound; ears do the rest. Leaving them out is part of the charm.
 
 ## 2. Layout
 
