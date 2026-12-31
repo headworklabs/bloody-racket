@@ -46,12 +46,14 @@ DonkProcessor::DonkProcessor() : AudioProcessor (buses()), params (*this, nullpt
         refresh (s);
     }
     startTimerHz (25);
+    leveller->add (this);
 }
 
 DonkProcessor::~DonkProcessor()
 {
+    leveller->remove (this);
     stopTimer();
-    if (auto k = kit.exchange (0); k != 0) lib.close (k);
+    for (auto* a : { &kit, &spare, &retired }) if (auto k = a->exchange (0); k != 0) lib.close (k);
 }
 
 bool DonkProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -68,9 +70,9 @@ void DonkProcessor::prepareToPlay (double sampleRate, int block)
     scratch.assign ((size_t) juce::jmax (block, 64), 0.0f);
     for (int s = 0; s < engines; ++s) live[(size_t) s].level = juce::Decibels::decibelsToGain (dial (s, levelDial));
     if (! lib.ok()) return;
-    if (kit.load() != 0 && juce::exactlyEqual (rate, (float) sampleRate)) return;
+    if (kit.load() != 0 && juce::exactlyEqual (rate.load(), (float) sampleRate)) return;
     rate = (float) sampleRate;
-    if (auto k = kit.exchange (0); k != 0) lib.close (k);
+    for (auto* a : { &kit, &spare, &retired }) if (auto k = a->exchange (0); k != 0) lib.close (k);
     kit = lib.open (rate);
     for (int s = 0; s < engines; ++s) refresh (s);
 }
@@ -101,10 +103,11 @@ void DonkProcessor::strike (int slot, float velocity, int shift)
     struck.fetch_or (1u << slot);
 }
 
-void DonkProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void DonkProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) DONK_REALTIME
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
+    if (retired.load() == 0) if (const auto fresh = spare.exchange (0); fresh != 0) retired = kit.exchange (fresh);
     const auto k = kit.load();
     const int total = buffer.getNumSamples();
     if (k == 0 || total == 0 || scratch.empty()) return;
@@ -193,26 +196,53 @@ float DonkProcessor::gainFor (const Sound& s, const Knobs& k) const
 
 void DonkProcessor::refresh (int slot)
 {
-    Sound s;
-    { const juce::SpinLock::ScopedLockType l (lock); s = slots[(size_t) slot].sound; }
+    Sound s; uint32_t version;
+    { const juce::SpinLock::ScopedLockType l (lock); s = slots[(size_t) slot].sound; version = slots[(size_t) slot].version; }
     const auto k = knobs (slot);
     const auto g = gainFor (s, k);
-    levelled[(size_t) slot] = k;
     const juce::SpinLock::ScopedLockType l (lock);
-    slots[(size_t) slot].gain = g;
+    auto& now = slots[(size_t) slot];
+    if (now.version == version) { now.gain = g; now.levelled = k; }   // else a new sound arrived meanwhile, with its own
+}
+
+bool DonkProcessor::isLevelled (int slot) const
+{
+    const auto k = knobs (slot);
+    const juce::SpinLock::ScopedLockType l (lock);
+    return slots[(size_t) slot].levelled == k;
+}
+
+void DonkProcessor::setSound (int slot, const Sound& s, float gain, const Knobs& k)
+{
+    const juce::SpinLock::ScopedLockType l (lock);
+    auto& now = slots[(size_t) slot];
+    now.sound = s; now.gain = gain; now.levelled = k; ++now.version;
+}
+
+bool DonkProcessor::relevel()
+{
+    if (changing.load() != 0) return false;
+    for (int s = 0; s < engines; ++s) if (! isLevelled (s)) { refresh (s); return true; }
+    return false;
+}
+
+void Leveller::run()
+{
+    while (! threadShouldExit())
+    {
+        {
+            const std::lock_guard<std::mutex> l (lock);
+            for (auto* d : all) d->relevel();
+        }
+        wait (40);
+    }
 }
 
 void DonkProcessor::timerCallback()
 {
-    if (lost.exchange (false) && lib.ok())
-    {
-        // A trap inside the engine keeps its state; start a fresh one.
-        const auto fresh = lib.open (rate);
-        if (auto k = kit.exchange (fresh); k != 0) lib.close (k);
-    }
-    // Automation moves knobs without telling the page. One engine at a time keeps the host smooth.
-    for (int s = 0; s < engines; ++s)
-        if (knobs (s) != levelled[(size_t) s]) { refresh (s); break; }
+    if (auto k = retired.exchange (0); k != 0) lib.close (k);
+    // A trap inside the engine keeps its state, so it needs a fresh one. That should never happen.
+    if (lost.exchange (false) && lib.ok() && spare.load() == 0) spare = lib.open (rate);
 }
 
 void DonkProcessor::set (juce::RangedAudioParameter* p, float v)
@@ -223,17 +253,17 @@ void DonkProcessor::set (juce::RangedAudioParameter* p, float v)
 
 void DonkProcessor::setPage (const juce::String& newJson, int slot)
 {
-    json = newJson;
+    { const juce::ScopedLock l (jsonLock); json = newJson; }
     if (juce::isPositiveAndBelow (slot, engines))
     {
         Sound s; Knobs k;
-        if (read (juce::JSON::parse (json), slot, s, &k))
+        if (read (juce::JSON::parse (newJson), slot, s, &k))
         {
             const auto g = gainFor (s, k);
             ++changing;
-            { const juce::SpinLock::ScopedLockType l (lock); slots[(size_t) slot] = { s, g }; }
+            setSound (slot, s, g, k);
             for (int i = 0; i < dials; ++i) set (params.getParameter (names::id (slot, i)), k[(size_t) i]);
-            levelled[(size_t) slot] = knobs (slot);
+            { const auto exact = knobs (slot); const juce::SpinLock::ScopedLockType l (lock); slots[(size_t) slot].levelled = exact; }
             --changing;
         }
     }
@@ -256,7 +286,7 @@ void DonkProcessor::setSelected (int s)  { auto* p = params.getParameter ("engin
 void DonkProcessor::audition (int slot, float velocity)
 {
     if (! juce::isPositiveAndBelow (slot, engines)) return;
-    if (knobs (slot) != levelled[(size_t) slot]) refresh (slot);
+    if (! isLevelled (slot)) refresh (slot);
     auditionVelocity[(size_t) slot] = juce::jlimit (0.05f, 1.0f, velocity);
     ++auditions[(size_t) slot];
 }
@@ -274,7 +304,7 @@ bool DonkProcessor::write (int slot, const juce::File& file) const
     { const juce::SpinLock::ScopedLockType l (lock); s = slots[(size_t) slot].sound; }
     juce::ScopedNoDenormals quick;
     const auto k = knobs (slot);
-    const auto sr = juce::jlimit (22050.0f, 192000.0f, rate);
+    const auto sr = juce::jlimit (22050.0f, 192000.0f, rate.load());
     juce::AudioBuffer<float> b (1, (int) (sr * 12.0f));
     const auto n = (int) lib.hit (s.kind, s.style, s.seed, s.note, s.muts.data(), s.mutCount, k.data(), k.size(), sr, 1.0f, b.getWritePointer (0), (size_t) b.getNumSamples());
     if (n <= 0) return false;
@@ -294,7 +324,7 @@ void DonkProcessor::getStateInformation (juce::MemoryBlock& block)
 {
     auto x = params.copyState().createXml();
     x->setAttribute ("version", 2);
-    x->createNewChildElement ("PAGE")->addTextElement (json);
+    x->createNewChildElement ("PAGE")->addTextElement (page());
     copyXmlToBinary (*x, block);
 }
 
@@ -310,12 +340,12 @@ void DonkProcessor::setStateInformation (const void* data, int size)
     if (! page.isObject()) return;
 
     ++changing;
-    json = saved;
+    { const juce::ScopedLock l (jsonLock); json = saved; }
     params.replaceState (juce::ValueTree::fromXml (*x));
     for (int s = 0; s < engines; ++s)
     {
         Sound sound;
-        if (read (page, s, sound)) { const juce::SpinLock::ScopedLockType l (lock); slots[(size_t) s].sound = sound; }
+        if (read (page, s, sound)) setSound (s, sound, 1.0f, {});
         refresh (s);
     }
     --changing;

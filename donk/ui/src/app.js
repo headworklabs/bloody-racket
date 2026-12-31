@@ -221,7 +221,7 @@ function draw() {
   $('keep').setAttribute('aria-pressed', kept); $('keep').title = kept ? 'Remove from your presets' : 'Save to your presets'; $('keep').setAttribute('aria-label', $('keep').title);
   $('keepIcon').setAttribute('d', kept ? 'M4 11.500l5 5L18 6' : 'M11 4v14M4 11h14');
   $('tweak').setAttribute('aria-expanded', S.open); $('inside').hidden = !S.open;
-  $('chevron').setAttribute('d', S.open ? 'M1.500 6L6 1.500L10.500 6' : 'M1.500 1.500L6 6l4.500-4.500');
+  $('chevron').setAttribute('d', S.open ? 'M1.500 1.500L6 6l4.500-4.500' : 'M1.500 6L6 1.500L10.500 6');
   const pct = Math.round(S.amt * 100);
   $('amt').value = pct; $('amt').style.setProperty('--at', (pct - 5) / 95 * 100 + '%'); text($('amtText'), pct + '%'); $('mutate').setAttribute('aria-label', 'Mutate, amount ' + pct + ' percent');
   drawKnobs(h, a); drawLevel(); askWave(h);

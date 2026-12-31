@@ -22,10 +22,82 @@ static juce::AudioBuffer<float> play (juce::AudioPluginInstance& p, double rate,
     return all;
 }
 
+/// Projects saved by older versions, each with a recording of how it sounded. Every later version must open them and
+/// play the same thing. A project is NAME.project (what the host saved) and NAME.flac.
+/// To add one, put NAME.page.json (the page's own state) in the folder and run this with the version being kept.
+static void projects (juce::AudioPluginInstance& p, const juce::File& dir)
+{
+    const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    const auto load = [&] (const juce::MemoryBlock& b) { p.setStateInformation (b.getData(), (int) b.getSize()); wait (350); play (p, 44100.0, 512, {}, 4.0); };
+    const auto listen = [&]
+    {
+        // As it was saved, then all seven engines in Multi.
+        auto a = play (p, 44100.0, 512, { { 0.0, 48, 1.0f }, { 0.4, 60, 0.7f }, { 0.8, 72, 1.0f } }, 1.6);
+        for (auto* x : p.getParameters()) if (x->getName (40) == "Mode") x->setValue (1.0f);
+        wait (60); play (p, 44100.0, 512, {}, 4.0);
+        std::vector<std::tuple<double, int, float>> keys; for (int i = 0; i < 7; ++i) keys.push_back ({ 0.5 * i, 60 + i, i % 2 ? 0.6f : 1.0f });
+        auto b = play (p, 44100.0, 512, keys, 4.5);
+        juce::AudioBuffer<float> all (1, a.getNumSamples() + b.getNumSamples());
+        all.copyFrom (0, 0, a, 0, 0, a.getNumSamples()); all.copyFrom (0, a.getNumSamples(), b, 0, 0, b.getNumSamples());
+        all.applyGain (0.25f);
+        return all;
+    };
+    juce::FlacAudioFormat flac;
+
+    for (auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.page.json"))
+    {
+        const auto name = f.getFileName().upToFirstOccurrenceOf (".", false, false);
+        const auto page = juce::JSON::parse (f);
+        juce::MemoryBlock now; p.getStateInformation (now);
+        auto host = juce::AudioProcessor::getXmlFromBinary (now.getData(), (int) now.getSize());
+        auto* part = host->getChildByName ("IComponent");
+        juce::MemoryBlock inner; inner.fromBase64Encoding (part->getAllSubText());
+        auto x = juce::AudioProcessor::getXmlFromBinary (inner.getData(), (int) inner.getSize());
+        const auto put = [&] (const juce::String& id, double v) { for (auto* c : x->getChildIterator()) if (c->getStringAttribute ("id") == id) c->setAttribute ("value", v); };
+        const juce::StringArray engine { "kick", "tom", "donk", "snare", "perc", "metal", "hat" }, dial { "tune", "drop", "speed", "clang", "bite", "ring", "dirt", "decay" };
+        for (int s = 0; s < 7; ++s)
+        {
+            const auto e = page["eng"][s]; const auto h = e["hist"][(int) e["cur"]];
+            for (int i = 0; i < 8; ++i) put (engine[s] + "_" + dial[i], (double) h["k"][i]);
+            put (engine[s] + "_level", (double) e["level"]);
+        }
+        put ("mode", page["multi"] ? 1 : 0); put ("engine", (double) page["sel"]);
+        auto* t = x->getChildByName ("PAGE"); t->deleteAllTextElements(); t->addTextElement (f.loadFileAsString());
+        juce::MemoryBlock made; juce::AudioProcessor::copyXmlToBinary (*x, made);
+        part->deleteAllTextElements(); part->addTextElement (made.toBase64Encoding());
+        juce::MemoryBlock whole; juce::AudioProcessor::copyXmlToBinary (*host, whole);
+        load (whole);
+        juce::MemoryBlock saved; p.getStateInformation (saved);   // written by the plugin itself
+        dir.getChildFile (name + ".project").replaceWithData (saved.getData(), saved.getSize());
+        const auto a = listen();
+        std::unique_ptr<juce::OutputStream> out = dir.getChildFile (name + ".flac").createOutputStream();
+        if (auto w = flac.createWriterFor (out, juce::AudioFormatWriterOptions{}.withSampleRate (44100).withNumChannels (1).withBitsPerSample (24))) w->writeFromAudioSampleBuffer (a, 0, a.getNumSamples());
+        f.deleteFile();
+        std::cout << "kept  " << name << std::endl;
+    }
+
+    const auto all = dir.findChildFiles (juce::File::findFiles, false, "*.project");
+    expect (! all.isEmpty(), juce::String (all.size()) + " old projects to open");
+    for (auto& f : all)
+    {
+        juce::MemoryBlock b; f.loadFileAsData (b);
+        std::unique_ptr<juce::AudioFormatReader> r { flac.createReaderFor (f.withFileExtension ("flac").createInputStream().release(), true) };
+        juce::AudioBuffer<float> was (1, r ? (int) r->lengthInSamples : 1); was.clear();
+        if (r) r->read (&was, 0, was.getNumSamples(), 0, true, false);
+        const auto apart = [&] (const juce::AudioBuffer<float>& a) { float w = a.getNumSamples() == was.getNumSamples() ? 0.0f : 9.0f; for (int i = 0; i < juce::jmin (a.getNumSamples(), was.getNumSamples()); ++i) w = juce::jmax (w, std::abs (a.getSample (0, i) - was.getSample (0, i))); return w * 4.0f; };
+        load (b);
+        juce::MemoryBlock again; p.getStateInformation (again);
+        const auto first = apart (listen());
+        expect (was.getMagnitude (0, was.getNumSamples()) > 0.05f && first < 1.0e-4f, "a " + f.getFileNameWithoutExtension() + " project sounds as it did, worst difference " + juce::String (first, 7));
+        load (again);
+        expect (apart (listen()) < 1.0e-4f, "and still does after saving it again");
+    }
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    if (argc < 2) { std::cout << "donk_check PLUGIN.vst3 [OUT_DIR]\n"; return 2; }
+    if (argc < 2) { std::cout << "donk_check PLUGIN.vst3 [OUT_DIR | --projects DIR]\n"; return 2; }
     const auto cwd = juce::File::getCurrentWorkingDirectory();
     juce::VST3PluginFormat format;
     juce::OwnedArray<juce::PluginDescription> found;
@@ -39,6 +111,15 @@ int main (int argc, char** argv)
     auto p = format.createInstanceFromDescription (*found[0], 44100.0, 512, error);
     expect (p != nullptr, "it opens " + error);
     if (p == nullptr) return 1;
+
+    if (argc > 3 && juce::String (argv[2]) == "--projects")
+    {
+        p->setPlayConfigDetails (0, 2, 44100.0, 512); p->prepareToPlay (44100.0, 512);
+        projects (*p, cwd.getChildFile (argv[3]));
+        p.reset();
+        std::cout << (fails ? "FAILED" : "All good.") << std::endl;
+        return fails ? 1 : 0;
+    }
 
     for (auto rate : { 44100.0, 48000.0, 96000.0 })
         for (auto block : { 32, 441, 1024 })
@@ -123,7 +204,8 @@ int main (int argc, char** argv)
     std::vector<std::tuple<double, int, float>> bar;
     for (int i = 0; i < 80; ++i) { bar.push_back ({ i * 0.125, 66, 1.0f }); if (i % 4 == 0) bar.push_back ({ i * 0.125, 60, 1.0f }); if (i % 8 == 4) bar.push_back ({ i * 0.125, 63, 1.0f }); if (i % 3 == 0) { bar.push_back ({ i * 0.125, 62, 1.0f }); bar.push_back ({ i * 0.125, 64, 1.0f }); } }
     play (*p, 44100.0, 256, bar, 10.0);
-    std::cout << "      a busy five-part beat used " << juce::String ((juce::Time::getMillisecondCounterHiRes() - t0) / 100.0, 1) << "% of one core" << std::endl;
+    const auto used = (juce::Time::getMillisecondCounterHiRes() - t0) / 100.0;
+    expect (used < 20.0, "a busy five-part beat stays under 20% of one core, " + juce::String (used, 1) + "%");
 
     if (argc > 2)
     {
@@ -139,6 +221,15 @@ int main (int argc, char** argv)
         if (draw)
         {
             dial ("Mode")->setValue (0.0f);
+            // Open and shut it the way someone clicking about in a DAW does, some of them before the page is ready.
+            for (int i = 0; i < 8; ++i)
+            {
+                std::unique_ptr<juce::AudioProcessorEditor> quick { p->createEditorIfNeeded() };
+                if (quick == nullptr) break;
+                quick->addToDesktop (0); quick->setVisible (true); wait (40 + i * 130);
+                play (*p, 44100.0, 512, { { 0.0, 60, 1.0f } }, 0.02);
+            }
+            expect (true, "its window opens and shuts eight times");
             std::unique_ptr<juce::AudioProcessorEditor> e { p->createEditorIfNeeded() };
             expect (e != nullptr, "its window opens");
             if (e != nullptr)

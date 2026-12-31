@@ -117,6 +117,7 @@ priv fn shape(x: f32, square: f32) -> f32 {
     if square <= 0.0 { x } else { x + (audio.tanh7(x * 5.0) - x) * square }
 }
 
+@inline
 pub fn Voice.step(mut v: Voice) -> f32 {
     if !v.active { return 0.0 }
     let p = v.p
@@ -145,7 +146,8 @@ pub fn Voice.step(mut v: Voice) -> f32 {
         n += v.wires.step(audio.SvfMode.BandPass, audio.rng_bipolar(mut v.rng) * v.hiss) * p.air_amt * v.air
         v.air = v.air * v.c_air
     }
-    let comb_len = over_sr.to_f32() / audio.clamp_f32(p.comb_hz, 60.0, 12000.0)
+    // The delay is long enough down to 60 Hz at 96 kHz. Past that, very low combs stop short rather than overrun.
+    let comb_len = (over_sr.to_f32() / audio.clamp_f32(p.comb_hz, 60.0, 12000.0)).min((COMB_MAX - 2).to_f32())
     let comb_i = comb_len.to_u64()
     let comb_f = comb_len - comb_i.to_f32()
     let bias: f32 = 0.18
@@ -161,44 +163,77 @@ pub fn Voice.step(mut v: Voice) -> f32 {
             bank_inc[j] = p.hz.to_f64() * r / over_sr
         }
     }
+    // The eight steps between two samples. Only the tone's feedback and the comb need the step before, so
+    // everything else is laid out in passes that run on all eight at once. The arithmetic and its order are
+    // exactly what a single loop would do: lab/golden.py checks that to the last bit.
+    let at_a: [f32; 8] = [0.0; 8]
+    let at_tone: [f32; 8] = [0.0; 8]
+    let at_clang: [f32; 8] = [0.0; 8]
     for i in 0..OVER {
-        let clang = audio.fast_sin01(v.ph_clang.to_f32()) * clang_idx
-        let tone = audio.fast_sin01(v.ph_tone.to_f32() + v.fb * p.feedback + clang * 0.35)
-        v.fb = 0.5 * (v.fb + tone)
-        let bent = tone * tone_idx + clang * 0.65
-        let a = shape(audio.fast_sin01(v.ph_a.to_f32() + bent), p.square)
-        let b = if p.second_mix > 0.0 { shape(audio.fast_sin01(v.ph_b.to_f32() + bent), p.square) } else { 0.0 }
-        let x = a * (1.0 - p.second_mix) + b * p.second_mix
-        if p.bank > 0.0 {
+        at_a[i] = v.ph_a.to_f32()
+        at_tone[i] = v.ph_tone.to_f32()
+        at_clang[i] = v.ph_clang.to_f32()
+        v.ph_a = turnover(v.ph_a, inc)
+        v.ph_tone = turnover(v.ph_tone, i_tone)
+        v.ph_clang = turnover(v.ph_clang, i_clang)
+    }
+    let clang: [f32; 8] = [0.0; 8]
+    for i in 0..OVER { clang[i] = audio.fast_sin01(at_clang[i]) * clang_idx }
+    let bent: [f32; 8] = [0.0; 8]
+    if p.feedback == 0.0 {
+        let tone: [f32; 8] = [0.0; 8]
+        for i in 0..OVER { tone[i] = audio.fast_sin01(at_tone[i] + clang[i] * 0.35) }
+        for i in 0..OVER { bent[i] = tone[i] * tone_idx + clang[i] * 0.65 }
+    } else {
+        for i in 0..OVER {
+            let tone = audio.fast_sin01(at_tone[i] + v.fb * p.feedback + clang[i] * 0.35)
+            v.fb = 0.5 * (v.fb + tone)
+            bent[i] = tone * tone_idx + clang[i] * 0.65
+        }
+    }
+    let x: [f32; 8] = [0.0; 8]
+    for i in 0..OVER { x[i] = shape(audio.fast_sin01(at_a[i] + bent[i]), p.square) * (1.0 - p.second_mix) }
+    if p.second_mix > 0.0 {
+        let at_b: [f32; 8] = [0.0; 8]
+        for i in 0..OVER {
+            at_b[i] = v.ph_b.to_f32()
+            v.ph_b = turnover(v.ph_b, i_b)
+        }
+        for i in 0..OVER { x[i] = x[i] + shape(audio.fast_sin01(at_b[i] + bent[i]), p.square) * p.second_mix }
+    }
+    if p.bank > 0.0 {
+        for i in 0..OVER {
             let sum: f32 = 0.0
             for j in 0..6 {
                 sum += if v.ph_bank[j] < 0.5 { 0.3 } else { -0.3 }
                 v.ph_bank[j] = turnover(v.ph_bank[j], bank_inc[j])
             }
-            x = x + (sum - x) * p.bank
+            x[i] = x[i] + (sum - x[i]) * p.bank
         }
-        x = x * p.body * v.body + n
-        if p.ring_mix > 0.0 {
-            let r = audio.fast_sin01(v.ph_ring.to_f32())
-            x = x * (1.0 - p.ring_mix + p.ring_mix * r * 1.4)
+    }
+    for i in 0..OVER { x[i] = x[i] * p.body * v.body + n }
+    if p.ring_mix > 0.0 {
+        let at_ring: [f32; 8] = [0.0; 8]
+        for i in 0..OVER {
+            at_ring[i] = v.ph_ring.to_f32()
+            v.ph_ring = turnover(v.ph_ring, i_ring)
         }
-        if p.comb_mix > 0.0 {
+        for i in 0..OVER { x[i] = x[i] * (1.0 - p.ring_mix + p.ring_mix * audio.fast_sin01(at_ring[i]) * 1.4) }
+    }
+    if p.comb_mix > 0.0 {
+        for i in 0..OVER {
             let at = (v.ring_w + COMB_MAX - comb_i) & (COMB_MAX - 1)
             let older = (at + COMB_MAX - 1) & (COMB_MAX - 1)
             let d = v.comb[at] + (v.comb[older] - v.comb[at]) * comb_f
             v.comb_lp = v.comb_lp + 0.35 * (d - v.comb_lp)
-            v.comb[v.ring_w] = audio.denorm_guard(x * 0.4 + v.comb_lp * p.comb_fb)
+            v.comb[v.ring_w] = audio.denorm_guard(x[i] * 0.4 + v.comb_lp * p.comb_fb)
             v.ring_w = (v.ring_w + 1) & (COMB_MAX - 1)
-            x = x * (1.0 - p.comb_mix * 0.6) + v.comb_lp * p.comb_mix * 1.8
+            x[i] = x[i] * (1.0 - p.comb_mix * 0.6) + v.comb_lp * p.comb_mix * 1.8
         }
-        let hot = (audio.tanh7(x * p.drive + bias) - floor) * trim
-        if p.fold > 0.0 { hot = hot + (audio.fast_sin01(x * p.drive * 0.35) - hot) * p.fold }
-        out[i] = hot
-        v.ph_a = turnover(v.ph_a, inc)
-        if p.second_mix > 0.0 { v.ph_b = turnover(v.ph_b, i_b) }
-        v.ph_tone = turnover(v.ph_tone, i_tone)
-        v.ph_clang = turnover(v.ph_clang, i_clang)
-        if p.ring_mix > 0.0 { v.ph_ring = turnover(v.ph_ring, i_ring) }
+    }
+    for i in 0..OVER { out[i] = (audio.tanh7(x[i] * p.drive + bias) - floor) * trim }
+    if p.fold > 0.0 {
+        for i in 0..OVER { out[i] = out[i] + (audio.fast_sin01(x[i] * p.drive * 0.35) - out[i]) * p.fold }
     }
     let a0 = v.d1.downsample(out[0], out[1])
     let a1 = v.d1.downsample(out[2], out[3])
@@ -269,6 +304,16 @@ pub fn Voice.step(mut v: Voice) -> f32 {
     v.t += 1
     if v.fade <= 0.0 { v.active = false }
     out_y
+}
+
+/// Adds a block of this voice to `out`, sliding its gain by `slope` a sample. Working on one voice for a whole
+/// block lets the compiler keep its state in registers.
+@budget(max_heap_allocs: 0)
+pub fn Voice.add(mut v: Voice, from: f32, slope: f32, gain: f32, mut out: [f32]) {
+    for j in 0..out.len() {
+        if !v.active { return }
+        out[j] = out[j] + v.step() * gain * (from + slope * j.to_f32())
+    }
 }
 
 /// Renders one hit into `out` and returns its length in samples.

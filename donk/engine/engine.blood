@@ -111,11 +111,7 @@ priv fn Kit.add(mut e: Kit, slot: u64, from: f32, to: f32, mut out: [f32]) -> u3
     for i in first..first + PER_SLOT {
         if !e.voices[i].active { continue }
         live += 1
-        let g = e.gains[i]
-        for j in 0..out.len() {
-            if !e.voices[i].active { break }
-            out[j] = out[j] + e.voices[i].step() * g * (from + slope * j.to_f32())
-        }
+        e.voices[i].add(from, slope, e.gains[i], mut out)
     }
     live
 }

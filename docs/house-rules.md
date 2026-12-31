@@ -24,7 +24,7 @@ Lines marked **(proposed)** are carried over from Donk by assumption. They haven
 5. **Say what's true.** Knobs show the sound's real settings in real units (ms, semitones, notes), not offsets from a hidden value.
 6. **Nothing gets lost.** Rolls go into history, good ones into presets, and locked knobs stay put.
 7. **No fiddling.** If a value matters, there's an easy way to hit it exactly.
-8. **No scientific displays.** No envelope, LFO or filter graphs. The hero shows the sound; ears do the rest. Leaving them out is part of the charm.
+8. **Minimal by default, depth on request.** Show only what helps someone get a good sound. Anything more technical earns its place, and goes in the drill-down. Donk has no envelope, LFO or filter displays at all, and leaving them out is part of its charm. Another synth may need them: a laser lives or dies by its sweep. Decide it per synth.
 
 ## 2. Layout
 
@@ -38,6 +38,8 @@ Top to bottom, in this order:
    - Right: take it away. Drag into the project on top, Save As beneath.
 5. **History** on the left, **preset select** and **save** on the right.
 6. **The Tweak drawer** along the bottom. Closed, it shows a one-line summary of the sound. Open, it shows the knobs, four across and two down, with Level at full width beneath them.
+
+The arrow points the way the drawer will move: up when it's closed, down when it's open.
 
 When the drawer opens, the window stays the same size. The hero and its side buttons shrink to make room.
 

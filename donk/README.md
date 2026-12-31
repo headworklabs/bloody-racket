@@ -39,9 +39,24 @@ The page decides what a hit is. The plugin plays it. After every roll the page s
 
 Mutations stack: a hit is a seed plus a list of mutations, so the same few numbers always give the same sound.
 
+## What every build has to pass
+
+| Test | Proves |
+|---|---|
+| `lab/golden.py` | The 260 approved hits are the same to the last bit |
+| `lab/torture.py` | Hundreds of thousands of random hits: none refused, silent, endless or out of control |
+| `lab/projects/` | Projects saved by older versions open and sound identical. **Add a folder for every release people use** |
+| `donk_check` | Notes, velocity, levels, outputs, saving, and a limit on processor use |
+| `donk_abuse` | Ten copies pulled about at once. On Linux it runs with sanitizers for races, bad memory and blocking calls |
+| `ui/check.py` | Every control on the page |
+| `plugin/hands.ps1` | A real mouse on real Windows: rolling, dragging out, saving, keyboard focus |
+| pluginval, strictness 10 | What DAWs expect of a VST3 |
+
 ## Things that bite
 
 - **Never unload the engine.** Blood 0.0.28 registers a per-thread clean-up on Windows and leaves it behind when the library unloads. The next thread to end crashes the DAW. `Engine.h` keeps it loaded.
+- **Do slow work on the shared helper thread** (`Leveller`), not the message thread. The DAW draws its own window there, so ten busy Donks would slow all of it.
+- **Never free the engine while audio runs.** A replacement waits in `spare` and the audio thread swaps it in.
 - **Keep the page plain ASCII.** Web views disagree about encodings. `build.py` refuses anything else.
 - **Turn on flush-to-zero before calling the engine.** Dying tails are two to three times slower without it.
 
