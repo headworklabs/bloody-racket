@@ -4,6 +4,8 @@ How a Bloody Racket synth looks, behaves and talks. Written 30 December 2026, fr
 
 **The idea:** same bones, different skin. Someone who knows Donk should be able to use Zap straight away, and still see at a glance that it's a different animal.
 
+This is about how a synth looks and behaves. For whether an instrument, engine or Type is worth making at all, see [What we make](what-we-make.md): opinionated and useful, and the four tests.
+
 | Same in every synth | Each synth's own |
 |---|---|
 | Layout, and what sits where | A world to live in (a film, a comic, a place) |

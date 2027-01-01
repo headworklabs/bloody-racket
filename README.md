@@ -1,6 +1,8 @@
 # Bloody Racket
 
-A family of synth plugins: **Donk** (drum hits), **Zap** (laser FX), **Brood** (one sample in, a family of variations out), **Swoon** (risers and downers) and **Racket** (the drum machine).
+**Simple and effective tools to inspire and finish your tracks.**
+
+A family of synth plugins: **Donk** (drum hits), **Zap** (laser FX), **Pinch** (a sampler that turns one sound into something else), **Brood** (one sample in, a family of variations out), **Swoon** (risers and downers) and **Racket** (the drum machine).
 
 Donk and Zap exist so far. Sound engines are written in [Blood](https://github.com/anomalyco/blood), pinned to 0.0.28 because it is pre-alpha. The plugin shell is JUCE.
 
@@ -36,4 +38,4 @@ Six engines: **Zap** (falls), **Zip** (rises), **Laser** (repeats), **Chirp**, *
 - Everything can be automated, and each engine can go to a track of its own, as in Donk.
 - Dragged sounds, saved sounds and your presets live in `Documents\Bloody Racket\Zap`.
 
-See [donk/README.md](donk/README.md) and [zap/README.md](zap/README.md) for how they are built, and [docs/house-rules.md](docs/house-rules.md) for how every synth in the family should look and behave.
+See [donk/README.md](donk/README.md) and [zap/README.md](zap/README.md) for how they are built, [docs/house-rules.md](docs/house-rules.md) for how every synth in the family should look and behave, and [docs/what-we-make.md](docs/what-we-make.md) for what makes one worth building.
