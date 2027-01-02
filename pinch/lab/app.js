@@ -9,7 +9,7 @@ const INKS = [{ skin: '#ff9cc4', lip: '#e0123f', hill: '#19b8b0', dress: '#ff5a2
 const rnd = () => 1 + Math.floor(Math.random() * 9999), text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 const PAT = { 0: 'x..x......x.....', 2: '..............x.', 3: '....x...........' }, bits = (r) => [...r].map((c) => c === 'x');
 const mk = (e, t, s) => ({ v: 1, e, t, s, m: [], k: null });
-const batch = [...BATCH1.map(([e, t, s]) => mk(e, t, s)), ...BATCH2];
+const batch = [...BATCH1.filter(([e]) => e !== 2).map(([e, t, s]) => mk(e, t, s)), ...BATCH3, ...BATCH2];   // batch 3 took over from batch 1's Bends
 // Attack belongs to the engine. Gate, Decay, Sustain and Release belong to the Type, because a Reese wants to be held and a Rave chord doesn't.
 // So does the octave: it is where the keyboard sits, and the button, the beat and Play Through all play its lowest C.
 const startShape = (e, t) => ({ gate: e === 2 || (e === 0 && t > 0 && t < 4), d: 1, s: e === 0 ? [0, 1, .35, .6, 0][t] : 0, oct: e === 0 ? [0, -2, -1, 0, 0][t] : 0, tails: [0, e === 2 ? 1000 : 120] });
@@ -319,7 +319,7 @@ function paint() {
   const did = (l) => l.filter((i) => (votes[i] || {}).verdict).length; text($('tally'), did(batchIds) + ' of ' + batch.length + ' judged'); for (const q of $('prog').children) { const l = batchIds.filter((x, i) => batch[i].e === +q.dataset.e); q.setAttribute('aria-pressed', +q.dataset.e === st.voteOn); text(q.querySelector('small'), did(l) + ' of ' + l.length); }
 }
 $('prog').innerHTML = LIVE.map((e) => '<button data-e="' + e + '">' + ENGINES[e].name + '<small></small></button>').join('');
-function list() { const E = ENGINES[st.voteOn]; $('hits').innerHTML = E.types.map((n, t) => '<div class="ty"><h3>' + n + '</h3><span data-type="' + t + '"></span>' + batch.map((h, i) => h.e === st.voteOn && h.t === t ? '<button data-i="' + i + '"><b>' + h.s + (h.k ? ' tweaked' : '') + '</b><small></small></button>' : '').join('') + '</div>').join(''); paint(); }
+function list() { const E = ENGINES[st.voteOn]; $('hits').innerHTML = E.types.map((n, t) => '<div class="ty"><h3>' + n + '</h3><span data-type="' + t + '"></span>' + batch.map((h, i) => h.e === st.voteOn && h.t === t ? '<button data-i="' + i + '"><b>' + h.s + (BATCH2.includes(h) ? ' tweaked' : '') + '</b><small></small></button>' : '').join('') + '</div>').join(''); paint(); }
 //== Presets ==================================================================
 // A preset brings everything with it: sample, start, sound, envelope, Echo and Level. They are kept in this browser and in the page's database.
 // A preset on one of your own samples takes a copy of it along, so that it can be opened anywhere and built into the plugin. The ten test samples never change.
