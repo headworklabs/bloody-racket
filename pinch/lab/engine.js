@@ -15,7 +15,7 @@ const PINCH = (() => {
   const ENGINES = [
     { name: 'Synth', own: [TUNE, int('Chord', 0, CHORDS.length - 1, 'chord'), lin('Snap', 0, 100), lin('Detune', 0, 100)], extra: [exp('Decay', 20, 4000, 'ms')], types: ['Rave', 'Reese', 'Hoover', 'Organ', 'Detroit'] },
     { name: 'Chop', soon: 1, types: ['Stutter', 'Skip', 'Riff', 'Rush', 'Flip'] },
-    { name: 'Bend', own: [TUNE, { name: 'Reach', lo: 1, hi: 36, unit: 'st', kind: 'exp' }, lin('Curve', -1, 1, 'curve'), exp('Glide', 150, 2500, 'ms')], types: ['Dive', 'Lift', 'Brake', 'Swoop', 'Warble'] },
+    { name: 'Bend', own: [TUNE, { name: 'Reach', lo: 1, hi: 36, unit: 'st', kind: 'exp' }, lin('Curve', 1, -1, 'curve'), exp('Glide', 150, 4000, 'ms')], types: ['Dive', 'Lift', 'Brake', 'Swoop', 'Warble'] },
     { name: 'Dub', own: [TUNE, int('Time', 0, TIMES.length - 1, 'time'), int('Repeats', 1, 16, 'n'), { name: 'Drift', lo: -12, hi: 12, unit: 'drift', kind: 'bi' }], types: ['Throw', 'Squawk', 'Melt', 'Spiral', 'Runaway'] },
     { name: 'Loop', soon: 1, types: ['Buzz', 'Jungle', 'Pulse', 'Sway', 'Rust'] },
     { name: 'Drone', soon: 1, types: ['Freeze', 'Wash', 'Choir', 'Undertow', 'Shimmer'] },
@@ -49,21 +49,34 @@ const PINCH = (() => {
     '3-3': [0, pick(2, 3, 3, 4), [7, 14], pick(.5, 1, 1, 2, 3), [45, 80], [0, 20], [0, 12], [10, 45]],
     '3-4': [0, pick(3, 3, 2, 1, 0), [6, 14], pick(0, 0, 0, 1, -1), [40, 75], [0, 25], [0, 20], [55, 92]],
   };
+  // Bend, recipe 2: slow burn. Small moves, left late, over a long time. Recipe 1 is the quick, showy kind, and both still roll.
+  Object.assign(RECIPES, {
+    '2-0-2': [0, pick(2, 2, 2, 3, 1, 5, 7, 12), [-1, .05], [1600, 4000], [45, 85], [0, 45], [0, 10], [0, 30]],
+    '2-1-2': [0, pick(2, 2, 2, 3, 1, 5, 7, 12), [-1, .05], [1600, 4000], [45, 85], [0, 40], [0, 12], [0, 30]],
+    '2-2-2': [0, [5, 19], [-.3, .9], [1500, 4000], [55, 95], [0, 35], [0, 10], [0, 30]],
+    '2-3-2': [0, pick(2, 3, 5, 7, 2), [-.9, .1], [1500, 3600], [50, 88], [0, 35], [0, 12], [5, 40]],
+    '2-4-2': [0, pick(1, 2, 2, 3, 5), [-.9, .1], [2000, 4000], [40, 80], [0, 40], [0, 10], [0, 30]],
+  });
+  const recipe = (h) => RECIPES[h.e + '-' + h.t + '-' + h.v] || RECIPES[h.e + '-' + h.t];
   const knobs = (h) => ENGINES[h.e].knobs;
   /** Where the seed and its mutations put the knobs, plus twelve hidden dice (x) the panel does not show. */
+  // On 2 January 2027 Bend's Curve knob was turned round, so that right is late, and Glide grew from 2.5 to 4 seconds.
+  // Sounds saved before that have no `g`. Their knobs are read the old way here, so they sound the same.
+  const GLIDE = Math.log(2500 / 150) / Math.log(4000 / 150), turned = (h) => h.e === 2 && !h.g ? h.k.map((v, i) => i === 2 ? 1 - v : i === 3 ? v * GLIDE : v) : h.k;
+  const withK = (h, k) => h.e === 2 && k ? { ...h, k, g: 2 } : { ...h, k };
   function natural(h) {
     const D = knobs(h), r = rng(h.s * 31 + h.e * 7 + h.t + 1);
-    const stab = h.e === 0, k = RECIPES[h.e + '-' + h.t].map((q, i) => { const d = D[stab && i === 3 ? 8 : i], u = r(); return q.pick ? place(d, q.pick[Math.floor(u * q.pick.length)]) : typeof q === 'number' ? place(d, q) : lerp(place(d, q[0]), place(d, q[1]), u); });
+    const stab = h.e === 0, k = recipe(h).map((q, i) => { const d = D[stab && i === 3 ? 8 : i], u = r(); return q.pick ? place(d, q.pick[Math.floor(u * q.pick.length)]) : typeof q === 'number' ? place(d, q) : lerp(place(d, q[0]), place(d, q[1]), u); });
     const x = Array.from({ length: 12 }, r); if (stab) { k.push(k[3]); k[3] = place(D[3], spread(DETUNE[h.t](x))); }
     for (const [ms, ma] of h.m || []) {
       const q = rng(ms * 131 + 17);
-      for (let i = 1; i < 8; i++) { const a = q() + q() - 1; const j = stab && i === 3 ? 8 : i; k[j] = clamp(k[j] + a * ma * (i < 4 ? .32 : .42)); }
+      for (let i = 1; i < 8; i++) { const a = q() + q() - 1; const j = stab && i === 3 ? 8 : i; k[j] = clamp(k[j] + a * ma * (i < 4 ? .32 : .42) * (h.e === 2 && h.v === 1 ? i === 2 ? -1 : i === 3 ? GLIDE : 1 : 1)); }
       if (stab) { const z = rng(ms * 7 + 3); k[3] = clamp(k[3] + (z() + z() - 1) * ma * .4); }
       for (let i = 0; i < 12; i++) if (q() < ma * .5) x[i] = q();
     }
     return { k: k.map((v, i) => place(D[i], real(D[i], v))), x };
   }
-  const pos = (h) => { if (!h.k) return natural(h).k; const n = knobs(h).length; return h.k.length === n ? h.k : [...h.k.slice(0, 8), ...natural(h).k.slice(8)]; };
+  const pos = (h) => { if (!h.k) return natural(h).k; const n = knobs(h).length; return h.k.length === n ? turned(h) : [...h.k.slice(0, 8), ...natural(h).k.slice(8)]; };
 
   //== Small tools ============================================================
   const at = (x, p) => { const i = Math.floor(p), f = p - i; if (i >= 1 && i + 2 < x.length) { const a = x[i - 1], b = x[i], c = x[i + 1], d = x[i + 2]; return b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))); }
@@ -231,10 +244,10 @@ const PINCH = (() => {
   }
 
   /** Land starts away from the note and arrives on it. Leave (`away`) starts on the note and goes. Brake leaves unless told otherwise; the rest land.
-      Held in Gate, a landed note stays where it landed until you let go. */
+      Held in Gate, the pitch stays where it ended up until you let go, either way. Only a Brake that leaves still stops dead. */
   const leaves = (h) => h.away === undefined ? h.t === 2 : !!h.away;
   function bender(h, K, x, p, key, q, env) {
-    const [n, reach, curve, len, bite, cl, fz, dt] = K, T = h.t, reg = x[0] < .14 ? -1 : 0, tune = tuning(p, n, reg), sec = len / 1000, away = leaves(h), held = !away && !!(env && env.gate), all = held ? Math.max(4, sec + 2) : sec, N = Math.ceil(all * SR), r0 = ratio(tune.st + key), shape = (u) => Math.pow(u, Math.pow(2.6, -curve));
+    const [n, far, curve, len, bite, cl, fz, dt] = K, T = h.t, reach = leaves(h) && T !== 2 ? Math.max(1, Math.round(far)) : far, reg = x[0] < .14 ? -1 : 0, tune = tuning(p, n, reg), sec = len / 1000, away = leaves(h), held = !(away && T === 2) && !!(env && env.gate), all = held ? Math.max(4, sec + 2) : sec, N = Math.ceil(all * SR), r0 = ratio(tune.st + key), shape = (u) => Math.pow(u, Math.pow(2.6, -curve));
     const glide = T === 0 ? .72 + x[1] * .2 : T === 1 ? .9 : 1, vibHz = 4 + x[2] * 2.6, vib = .28 + x[3] * .4, dipAt = .22 + x[4] * .22;
     const wobble = (t, u) => Math.sin(TAU * vibHz * t) * vib * Math.pow(Math.min(u, 1), 1.3);
     const st = (t) => { const u = t / sec;
@@ -326,6 +339,6 @@ const PINCH = (() => {
   const shape = (d, n, h, y0 = h / 2, tall = h * .47) => { const up = [], dn = [], pk = peakOf(d) || 1e-6; for (let i = 0; i < n; i++) { let m = 0; const a = Math.floor(i * d.length / n), b = Math.max(a + 1, Math.floor((i + 1) * d.length / n)), j = Math.max(1, Math.floor((b - a) / 200)); for (let q = a; q < b; q += j) m = Math.max(m, Math.abs(d[q] || 0)); m = Math.max(.012, m / pk); up.push([i / (n - 1), y0 - m * tall]); dn.push([i / (n - 1), y0 + m * tall]); } return [...up, ...dn.reverse()]; };
   /** Everything the page needs to play and draw a sound, as plain data that can cross from a worker. */
   function make(h, data, start, opt) { const o = render(h, data, start, opt), t = o.tune; let all = o.L; if (o.wet) { all = o.wet[0].slice(); for (let j = 0; j < o.L.length && j < all.length; j++) all[j] += o.L[j]; } return { L: o.L, R: o.R, wet: o.wet || null, gain: o.gain, seconds: o.seconds, note: t.note === null ? null : t.note + opt.key, st: t.st - (t.lift || 0), pts: shape(all, 110, 46, 23, 21) }; }
-  return { shape, make, leaves, SR, ENGINES, LIVE, CHORDS, TIMES, rng, real, place, knobs, natural, pos, prepare, tuning, noteName, render, fresh: () => 1 };
+  return { shape, make, leaves, withK, SR, ENGINES, LIVE, CHORDS, TIMES, rng, real, place, knobs, natural, pos, prepare, tuning, noteName, render, fresh: () => 1 };
 })();
 if (typeof module !== 'undefined') module.exports = PINCH;
