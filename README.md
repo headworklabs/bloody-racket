@@ -38,4 +38,4 @@ Six engines: **Zap** (falls), **Zip** (rises), **Laser** (repeats), **Chirp**, *
 - Everything can be automated, and each engine can go to a track of its own, as in Donk.
 - Dragged sounds, saved sounds and your presets live in `Documents\Bloody Racket\Zap`.
 
-See [donk/README.md](donk/README.md) and [zap/README.md](zap/README.md) for how they are built, [docs/house-rules.md](docs/house-rules.md) for how every synth in the family should look and behave, and [docs/what-we-make.md](docs/what-we-make.md) for what makes one worth building.
+See [donk/README.md](donk/README.md) and [zap/README.md](zap/README.md) for how they are built, [docs/house-rules.md](docs/house-rules.md) for how every synth in the family should look and behave, and [docs/what-we-make.md](docs/what-we-make.md) for what makes one worth building. Agents start at [AGENTS.md](AGENTS.md).

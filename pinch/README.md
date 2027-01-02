@@ -19,6 +19,7 @@ There is no plugin yet. This is **Pinch Lab**, a page that plays every sound, us
 - `lab/batch1.js`: round 1, 60 sounds to judge. **Never edit it**
 - `lab/samples/`: ten very different test sounds, written by `make_samples.py`. Speech is CMU Flite and the rest is synthesised, so nothing needs clearing. They are for testing, not for shipping
 - `lab/hero.py`: draws the Mona Lisa into `hero.svg.txt`. The page holds a copy split into layers, so changes have to be carried across by hand
+- `guide/guide.md`: the user guide. `guide/shots.py` retakes its pictures
 
 ## Run it
 
