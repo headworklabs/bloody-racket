@@ -1,6 +1,6 @@
 # House rules
 
-How a Bloody Racket synth looks, behaves and talks. Written 30 December 2026, from designing Donk. Updated the next day, after Zap.
+How a Bloody Racket synth looks, behaves and talks. Written 30 December 2026, from designing Donk. Updated the next day, after Zap. Given a light touch on 2 January 2027 for Pinch, ahead of a proper update once the interfaces of all three have been gone over together.
 
 **The idea:** same bones, different skin. Someone who knows Donk should be able to use Zap straight away, and still see at a glance that it's a different animal.
 
@@ -42,7 +42,7 @@ Top to bottom, in this order:
 
 The arrow points the way the drawer will move: up when it's closed, down when it's open.
 
-When the drawer opens, the window stays the same size. The hero and its side buttons shrink to make room.
+When the drawer opens, the window stays the same size. The hero and its side buttons shrink to make room. (Pinch breaks this for now: its extra rows make the window about 120 pixels taller.)
 
 **Why:** you read it in the order you use it: pick, hit, change, keep, fine-tune. The tab line is there because without it the two rows of choices looked like loose words floating on the background.
 
@@ -91,12 +91,20 @@ Weight comes from fill, not from size alone. Each level gets one treatment, and 
 **Level**
 - One per main choice, across the full width of the drawer.
 - Dragging moves in 0.5 dB steps. The − and + buttons move exactly 0.1 dB. Double-click goes to 0.
+- Pinch has no − and +. Shift and drag, the arrow keys or the mouse wheel move 0.1 dB instead. Donk and Zap may follow.
+
+**Sliders** (Pinch)
+- Echo, Timing and Level are three full-width sliders of equal width. Name on the left, value on the right.
+
+**Attack, Decay, Sustain, Release** (Pinch)
+- One row of knobs, in that order, under those names. If people will reach for a control they already know, don't rename it, hide it or scatter it.
 
 **Trigger and Gate** (only for synths whose sounds last long enough to let go of)
 - A switch directly under the hero, because it changes what the hero does. Each main choice has its own.
 - Trigger always plays to the end. Gate stops when you let go. Trigger is where everything starts.
 - **Tail** sits above Level in the drawer, in ms. Each of the two keeps its own: Trigger starts at Hard, Gate at 120 ms.
 - Roll and Mutate never touch Gate, Tail or Level.
+- In Pinch, Tail is called **Release**, and each Type remembers its own Gate and Release, not each engine. Zap still says Tail.
 
 **Switches**
 - The chosen side is a filled pill floating on a light track. It has to be obvious at a glance which side is on.
@@ -129,7 +137,7 @@ Weight comes from fill, not from size alone. Each level gets one treatment, and 
 | Knobs | 48 |
 | Gap between knobs | 14 |
 
-**Text:** one typeface does the work. A second is allowed for lettering only: the title, the tabs and the hero. Donk uses Archivo throughout. Zap uses Barlow Semi Condensed, with Bangers for lettering.
+**Text:** one typeface does the work. A second is allowed for lettering only: the title, the tabs and the hero. Donk uses Archivo throughout. Zap uses Barlow Semi Condensed, with Bangers for lettering. Pinch uses Work Sans, with Bowlby One for lettering.
 
 | Text | Size |
 |---|---|
@@ -180,6 +188,19 @@ One signature per synth. Don't reuse another synth's.
 - **Signature:** the red streak across the burst. It is the only thing that shows the sound: left to right is time, height is pitch, thickness is loudness. It lights up as the sound plays, and the burst jumps as hard as it was hit.
 - **Lettering:** Bangers, tilted, with a hard black shadow.
 - **Icons:** thick black outlines, flat colour, slightly crooked.
+
+### Pinch
+
+Not final. This is how the lab looks today.
+
+- **World:** a pop-art print studio. The same picture printed again and again in clashing flat inks, slightly out of line. No outlines, dots or fight words, so it stays well away from Zap.
+- **Palette:** darkest `#21102e`, brightest `#fffaf0`. Every engine reprints the whole window in its own inks: pink `#ff4f9a` for Synth, violet `#a98bff` for Bend, teal `#1fbfae` for Dub. This breaks the one-palette rule on purpose.
+- **Background:** faint rows of framed portraits.
+- **Hero:** a cheap pop-art Mona Lisa in a cartoon gold frame. A brass plate carries the Type, number and note.
+- **Signature:** hit her and she looks shocked, the inks slip and the frame rocks. The hills behind her are the sound's waveform, and light up as it plays.
+- **Lettering:** Bowlby One, with a flat offset shadow.
+- **Icons:** flat overlapping shapes in two or three inks, no outlines.
+- **Extra screen:** a dark overlay for choosing the sample and its start, closed with DONE.
 
 ## 8. Check before calling a design finished
 
