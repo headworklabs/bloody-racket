@@ -57,13 +57,20 @@ const PINCH = (() => {
     '2-3-2': [0, pick(2, 3, 5, 7, 2), [-.9, .1], [1500, 3600], [50, 88], [0, 35], [0, 12], [5, 40]],
     '2-4-2': [0, pick(1, 2, 2, 3, 5), [-.9, .1], [2000, 4000], [40, 80], [0, 40], [0, 10], [0, 30]],
   });
+  // Bend, recipes 3 (quick) and 4 (slow burn): the same again with far less Fizz. Here Fizz is in the knob's own numbers. All new rolls use these.
+  for (const t of [0, 1, 3, 4]) for (const [v, from] of [[3, '2-' + t], [4, '2-' + t + '-2']]) { const q = [...RECIPES[from]]; q[6] = [0, 42]; RECIPES['2-' + t + '-' + v] = q; }
+  // A Brake is a record stopping: a long way down in well under a second. Any slower or shallower and it turns into a Dive, so it has no slow burn.
+  RECIPES['2-2-3'] = RECIPES['2-2-4'] = [0, [18, 36], [-.9, .4], [180, 750], [60, 95], [0, 22], [0, 30], [0, 40]];
   const recipe = (h) => RECIPES[h.e + '-' + h.t + '-' + h.v] || RECIPES[h.e + '-' + h.t];
   const knobs = (h) => ENGINES[h.e].knobs;
   /** Where the seed and its mutations put the knobs, plus twelve hidden dice (x) the panel does not show. */
   // On 2 January 2027 Bend's Curve knob was turned round, so that right is late, and Glide grew from 2.5 to 4 seconds.
   // Sounds saved before that have no `g`. Their knobs are read the old way here, so they sound the same.
   const GLIDE = Math.log(2500 / 150) / Math.log(4000 / 150), turned = (h) => h.e === 2 && !h.g ? h.k.map((v, i) => i === 2 ? 1 - v : i === 3 ? v * GLIDE : v) : h.k;
-  const withK = (h, k) => h.e === 2 && k ? { ...h, k, g: 2 } : { ...h, k };
+  // The same day Fizz was spread out, on every engine: its first few numbers were already loud, and the top third was no use. The knob now squares its way up to what used to be 60.
+  // Saved knobs without g: 3 hold the old amount, so they are moved to where the new knob makes the same sound. Under 1 the old one did nothing.
+  const fizzOf = (v) => 60 * v * v, fizzTo = (amt) => amt < 1 ? 0 : clamp(Math.sqrt(amt / 60)), respread = (k) => k.map((v, i) => i === 6 ? fizzTo(v * 100) : v);
+  const withK = (h, k) => k ? { ...h, k, g: 3 } : { ...h, k };
   function natural(h) {
     const D = knobs(h), r = rng(h.s * 31 + h.e * 7 + h.t + 1);
     const stab = h.e === 0, k = recipe(h).map((q, i) => { const d = D[stab && i === 3 ? 8 : i], u = r(); return q.pick ? place(d, q.pick[Math.floor(u * q.pick.length)]) : typeof q === 'number' ? place(d, q) : lerp(place(d, q[0]), place(d, q[1]), u); });
@@ -74,9 +81,9 @@ const PINCH = (() => {
       if (stab) { const z = rng(ms * 7 + 3); k[3] = clamp(k[3] + (z() + z() - 1) * ma * .4); }
       for (let i = 0; i < 12; i++) if (q() < ma * .5) x[i] = q();
     }
-    return { k: k.map((v, i) => place(D[i], real(D[i], v))), x };
+    const out = k.map((v, i) => place(D[i], real(D[i], v))); return { k: h.e === 2 && h.v > 2 ? out : respread(out), x };
   }
-  const pos = (h) => { if (!h.k) return natural(h).k; const n = knobs(h).length; return h.k.length === n ? turned(h) : [...h.k.slice(0, 8), ...natural(h).k.slice(8)]; };
+  const pos = (h) => { if (!h.k) return natural(h).k; const n = knobs(h).length, k = h.k.length === n ? turned(h) : [...h.k.slice(0, 8), ...natural(h).k.slice(8)]; return h.g > 2 ? k : respread(k); };
 
   //== Small tools ============================================================
   const at = (x, p) => { const i = Math.floor(p), f = p - i; if (i >= 1 && i + 2 < x.length) { const a = x[i - 1], b = x[i], c = x[i + 1], d = x[i + 2]; return b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))); }
@@ -183,8 +190,8 @@ const PINCH = (() => {
     for (const { a, b, g } of m) { let y1 = 0, y2 = 0; for (let i = 0; i < x.length; i++) { const v = x[i] * g + a * y1 + b * y2; y2 = y1; y1 = v; wet[i] += v; } }
     const k = Math.min(3, rms(x) / (rms(wet) || 1)); for (let i = 0; i < x.length; i++) { const r = x[i] * Math.sin(TAU * ringF * i / SR) * 1.3; y[i] = x[i] * (1 - c * .75) + wet[i] * k * Math.min(1, c * 1.5) * .8 + r * Math.max(0, c - .35) * 1.2; } return y;
   }
-  /** Fizz: noise that rises and falls with the sound. */
-  function fizz(x, amt, q) { if (amt < 1) return x; const c = Math.pow(amt / 100, 1.3) * 1.5, y = new Float32Array(x.length), f = svf().set(3800, .8); let e = 0; for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]); e += (a - e) * (a > e ? .03 : .0012); y[i] = x[i] + f.run((q() * 2 - 1) * e).hi * c; } return y; }
+  /** Fizz: noise that rises and falls with the sound. `amt` is the old 0 to 100 amount, not what the knob says: see fizzOf. */
+  function fizz(x, amt, q) { if (amt < .004) return x; const c = Math.pow(amt / 100, 1.3) * 1.5, y = new Float32Array(x.length), f = svf().set(3800, .8); let e = 0; for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]); e += (a - e) * (a > e ? .03 : .0012); y[i] = x[i] + f.run((q() * 2 - 1) * e).hi * c; } return y; }
   /** Dirt: drive, then crushing. What goes in and what comes out are equally strong. */
   function dirt(x, amt) {
     if (amt < 1) return x; const c = amt / 100, pk = peakOf(x) || 1, d = 1 + c * c * 22, y = new Float32Array(x.length), crush = Math.max(0, c - .55) / .45, hold = 1 + crush * 9, steps = Math.pow(2, 12 - crush * 7); let h = 0, n = 0;
@@ -324,7 +331,7 @@ const PINCH = (() => {
 
   /** Makes a sound. `key` is semitones from C3. Returns left, right, and for Dub the echoes on their own, so that a new hit can cut one and not the other. */
   function render(h, data, start, { key = 0, bpm = 130, env = null } = {}) {
-    const p = prepare(data, start), { x } = natural(h), D = knobs(h), K = pos(h).map((v, i) => real(D[i], v)), q = rng(h.s * 97 + h.t * 3 + 11); if (ENGINES[h.e].name === 'Dub') return finish(dub(h, K, x, p, key, q, bpm, env));
+    const p = prepare(data, start), { x } = natural(h), D = knobs(h), K = pos(h).map((v, i) => i === 6 ? fizzOf(v) : real(D[i], v)), q = rng(h.s * 97 + h.t * 3 + 11); if (ENGINES[h.e].name === 'Dub') return finish(dub(h, K, x, p, key, q, bpm, env));
     const o = (h.e === 0 ? stab : bender)(h, K, x, p, key, q, env), hz = o.hz; let s1 = rng(h.s + 5), s2 = rng(h.s + 6);
     o.L = dirt(fizz(clang(o.L, o.cl, hz), o.fz, s1), o.dt); o.R = dirt(fizz(clang(o.R, o.cl, hz), o.fz, s2), o.dt); mono(o.L, o.R, 180);
     const n = o.L.length, e = Math.min(n, 180); for (let i = 0; i < e; i++) { o.L[n - 1 - i] *= i / e; o.R[n - 1 - i] *= i / e; } finish(o); envelope([o.L, o.R], h.e === 0 && env ? { ...env, d: null } : env); return o;

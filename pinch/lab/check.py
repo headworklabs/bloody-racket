@@ -85,6 +85,12 @@ with sync_playwright() as p:
     def up(p,i,dy):
         q=p.locator(f'.kn[data-k="{i}"] .turn').bounding_box(); p.mouse.move(q['x']+24,q['y']+24); p.mouse.down(); p.mouse.move(q['x']+24,q['y']+24-dy,steps=8); p.mouse.up(); p.wait_for_timeout(200)
     up(o,2,400); up(o,3,400); ok('Curve turns up to late, Glide to 4 seconds',G(o,2)=='Late 100' and G(o,3)=='4.00 s',(G(o,2),G(o,3))); up(o,2,-600); ok('Curve turns down to early',G(o,2)=='Early 100',G(o,2))
+    # Brake is always quick, its Release is short, and an old 1 second one moves over unless it was changed by hand
+    o.click('#types [data-t="2"]'); o.wait_for_timeout(300); ok('Brake has a short Release',tx(o,3)=='250 ms',tx(o,3)); g=[]
+    for _ in range(12): o.click('#roll'); o.wait_for_timeout(60); g.append(G(o,3))
+    ok('every Brake roll is under a second',all(x.endswith('ms') and int(x.split()[0])<=760 for x in g),g)
+    o.evaluate("()=>{const s=JSON.parse(localStorage.getItem('pinch1'));delete s.brake;s.eng[2].shape[2].tails=[0,1000];localStorage.setItem('pinch1',JSON.stringify(s))}"); o.reload(); o.wait_for_function('window.__ready'); o.wait_for_timeout(500); ok('an untouched old Brake gets the short one',tx(o,3)=='250 ms',tx(o,3))
+    o.click('#types [data-t="0"]'); o.wait_for_timeout(200)
     # someone who saved a tweaked Bend before the knobs changed
     o.evaluate("""()=>{const s=JSON.parse(localStorage.getItem('pinch1'));delete s.slow;const x=s.eng[2];x.hist=[{v:1,e:2,t:0,s:179,m:[],k:[.5,.8,0,1,.8,.45,0,0],away:true}];x.at=0;x.shape=x.shape.map((q,t)=>t?{gate:false,d:1,s:0,oct:0,tails:[0,120]}:{gate:true,d:.75,s:1,oct:0,tails:[0,1300],away:true});addEventListener('pagehide',()=>localStorage.setItem('pinch1',JSON.stringify(s)))}"""); o.reload(); o.wait_for_function('window.__ready'); o.wait_for_timeout(600)
     if not o.is_visible('#knobs'): o.click('#tweak'); o.wait_for_timeout(300)

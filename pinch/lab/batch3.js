@@ -1,5 +1,6 @@
 // Bend's own batch, from 2 January 2027. It replaces the twenty Bends in batch1.js, which were rolled before Land or Leave, the 4 second Glide and the slow burns.
 // Nobody had voted on those. Set by hand to cover the whole instrument, because rolls bunch up. Never edit a line once it has a vote.
+// Brake is the exception: always quick and deep, or it turns into Dive.
 // Type, seed, 'land' or 'leave', Reach in semitones, Curve (-100 early, 100 late), Glide in ms, Bite, Clang, Fizz, Dirt.
 const BATCH3 = [
   [0, 2210, 'land', 2, 70, 3200, 82, 30, 0, 10],
@@ -15,12 +16,12 @@ const BATCH3 = [
   [1, 9090, 'leave', 12, 100, 1800, 92, 35, 12, 20],
   [1, 6464, 'leave', 24, -40, 700, 62, 18, 35, 55],
 
-  [2, 3345, 'leave', 36, -70, 350, 95, 0, 0, 30],
-  [2, 7878, 'leave', 12, 0, 2000, 70, 20, 10, 10],
-  [2, 1210, 'leave', 24, 90, 4000, 85, 40, 0, 50],
-  [2, 4545, 'leave', 5, 50, 1200, 55, 0, 25, 0],
-  [2, 2020, 'land', 24, -50, 600, 90, 10, 5, 45],
-  [2, 6006, 'land', 12, 65, 3000, 65, 30, 15, 15],
+  [2, 3131, 'leave', 36, 20, 220, 95, 0, 0, 30],
+  [2, 7474, 'leave', 24, 0, 450, 70, 20, 25, 10],
+  [2, 1818, 'leave', 30, 85, 700, 85, 30, 0, 45],
+  [2, 4949, 'leave', 18, -60, 320, 60, 0, 35, 0],
+  [2, 2626, 'land', 24, -50, 260, 90, 10, 10, 40],
+  [2, 6767, 'land', 36, 40, 550, 75, 25, 0, 20],
 
   [3, 1312, 'land', 2, 10, 2200, 60, 45, 0, 15],
   [3, 5005, 'land', 5, -80, 300, 92, 0, 10, 50],
