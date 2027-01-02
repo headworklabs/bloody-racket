@@ -33,8 +33,11 @@ const svgPath = (pts, w, x0 = 0) => 'M' + pts.map((p) => (x0 + p[0] * w).toFixed
 
 //== Sounds ===================================================================
 const X = (e = st.e) => st.eng[e], cur = (e = st.e) => X(e).hist[X(e).at], pos = PINCH.pos, same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 6e-4);
-const id = (h, smp = st.smp, start = st.start) => [h.e, h.t, h.s, h.m.map((m) => m[0] + '.' + Math.round(m[1] * 100)).join('_') || '0', h.k ? h.k.map((v) => Math.round(v * 1000)).join('_') : '0', smp, Math.round(start * 1000), 'v' + h.v].join('-').replace(/[^\w.-]/g, '_').slice(0, 400);
+// Land or Leave, on Bend. It belongs to the sound, and each Type remembers the last one used for its next roll. Only written down when it isn't the Type's usual way, so older sounds and votes keep their names.
+const leaves = PINCH.leaves, turned = (h) => h.e === 2 && leaves(h) !== leaves({ t: h.t }) ? 'w' : '';
+const id = (h, smp = st.smp, start = st.start) => [h.e, h.t, h.s, h.m.map((m) => m[0] + '.' + Math.round(m[1] * 100)).join('_') || '0', h.k ? h.k.map((v) => Math.round(v * 1000)).join('_') : '0', smp, Math.round(start * 1000), 'v' + h.v + turned(h)].join('-').replace(/[^\w.-]/g, '_').slice(0, 400);
 const letter = (i) => { let s = ''; for (; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(97 + (i - 1) % 26) + s; return s; };
+const withWay = (h) => { const w = h.e === 2 ? shapeOf(h).away : undefined; return w === undefined ? h : { ...h, away: w }; };
 const kind = (h) => ENGINES[h.e].types[h.t], number = (h) => h.s + (h.m.length ? letter(h.m.length + 1) : ''), title = (h) => kind(h) + ' ' + number(h);
 // The envelope. Attack and Release are kept in ms, Decay as a knob position. Decay at the top is Full, which never falls, so Sustain only matters once Decay is brought down.
 const decayMs = (p) => p >= .985 ? null : 10 * Math.pow(400, p / .985), shapeOf = (h) => X(h.e).shape[h.t], envOf = (h) => { const x = shapeOf(h); return { a: X(h.e).env.a, d: h.e === 0 ? null : decayMs(x.d), s: x.s, r: x.gate ? 0 : x.tails[0], gate: !!x.gate }; };
@@ -110,7 +113,7 @@ function hear(vel = 1, key) {
   const ring = (r) => {
     waiting = null; const v = fire(r, e, ac.currentTime + .005, vel), q = shapeOf(h);
     // Played by a button rather than held: give it a note's length, so that a gated sound shows its character without droning on. Let go before it was ready: as long as it was held.
-    if (q.gate && !w.hand) { const d = e === 0 ? PINCH.real(PINCH.knobs(h)[8], pos(h)[8]) * 1.7 : 1000; release(v, ac.currentTime + clamp(d / 1000, .6, 1.5), e); } else if (w.up) release(v, ac.currentTime + clamp((w.up - w.t) / 1000, .12, 1), e); else held = v;
+    if (q.gate && !w.hand) { const d = e === 0 ? PINCH.real(PINCH.knobs(h)[8], pos(h)[8]) * 1.7 : e === 2 ? PINCH.real(PINCH.knobs(h)[3], pos(h)[3]) * 1.35 : 1000; release(v, ac.currentTime + clamp(d / 1000, .6, e === 2 ? 3.4 : 1.5), e); } else if (w.up) release(v, ac.currentTime + clamp((w.up - w.t) / 1000, .12, 1), e); else held = v;
     strike(vel, r.seconds); };
   const r = peek(h, key); if (r) ring(r); else make(h, 'play', key).then((x) => { if (x && me === want && e === st.e) ring(x); });
 }
@@ -152,6 +155,7 @@ function draw() {
   for (const q of kn) { const v = k[q.i], on = !!x.lock[q.i], name = D[q.i].name; q.a.setAttribute('d', arc(0, v)); q.p.setAttribute('d', 'M' + spot(8, v) + 'L' + spot(20, v)); q.t.setAttribute('d', 'M' + spot(26, n[q.i]) + 'L' + spot(33, n[q.i])); text(q.name, name); text(q.out, print[q.i]); q.turn.setAttribute('aria-label', name + ', ' + print[q.i]); q.lock.setAttribute('aria-pressed', on); q.lock.title = (on ? 'Unlock ' : 'Lock ') + name; q.lock.setAttribute('aria-label', q.lock.title); q.sh.setAttribute('d', on ? 'M5.5 11V7a4.5 4.5 0 0 1 9 0v4' : 'M5.5 11V6a4.5 4.5 0 0 1 8.7-1.6'); }
   const sm = st.e === 0 ? 8 : 3; text($('summary'), D[1].name + ' ' + print[1] + ', ' + D[sm].name + ' ' + print[sm]); $('inside').hidden = !st.open; $('tweak').setAttribute('aria-expanded', st.open); $('chevron').setAttribute('d', st.open ? 'M1.5 1.5L6 6l4.5-4.5' : 'M1.5 6L6 1.5L10.5 6');
   for (const b of $('ends').children) b.setAttribute('aria-pressed', (b.dataset.gate === '1') === shapeOf(h).gate);
+  $('ways').hidden = st.e !== 2; if (st.e === 2) for (const b of $('ways').children) b.setAttribute('aria-pressed', (b.dataset.away === '1') === leaves(h));
   const ea = Math.round(x.echo.amt * 100), auto = TIMES[stepFor(st.e)][0]; fader($('echo'), x.echo.amt, 'Echo, ' + (ea || 'off')); text($('echoText'), ea ? ea + '' : 'Off'); const at = STEPS.findIndex((q) => q[1] === x.echo.step), ts = at ? STEPS[at][0] : 'Auto ' + auto; fader($('timing'), at / 5, 'Echo timing, ' + ts); text($('timingText'), ts); $('timingLine').classList.toggle('idle', !ea); $('timingLine').title = ea ? '' : 'Turn Echo up first';
   if (keys) keys(); drawEnv(); fader($('level'), (x.level - MIN_DB) / (MAX_DB - MIN_DB), 'Level, ' + db_(x.level)); text($('levelText'), db_(x.level));
   [...$('dots').children].forEach((b, i) => { const q = x.hist[i]; b.disabled = !q; b.className = (q ? 'full' : '') + (i === x.at ? ' now' : ''); b.setAttribute('aria-label', q ? title(q) : 'Empty'); b.title = q ? title(q) : ''; });
@@ -176,7 +180,7 @@ function msg(s, label, act) { $('msg').textContent = s; if (label) { const b = d
 function push(h, e = st.e) { const x = X(e); if (h.b && x.hist[0].b) x.hist[0] = h; else x.hist = [h, ...x.hist].slice(0, HISTORY); x.at = 0; }
 function hold(h, e, from, free) { const D = PINCH.knobs(h), n = PINCH.natural(h).k, k = n.map((v, i) => X(e).lock[i] ? from[i] : free ? PINCH.place(D[i], PINCH.real(D[i], clamp(free(v, i)))) : v); return { ...h, k: same(k, n) ? null : k }; }
 const rolled = (e) => { const w = X(e).want, h = mk(e, w < 0 ? Math.floor(Math.random() * 5) : w, rnd()); return hold(h, e, pos(cur(e))); };
-const roll = () => { stopTour(); push(rolled(st.e)); done(); }, mutate = () => { stopTour(); const h = cur(), p = pos(h), was = PINCH.natural(h).k; push(hold({ v: h.v, e: h.e, t: h.t, s: h.s, m: [...h.m, [rnd(), st.amt]], k: null }, st.e, p, (v, i) => v + p[i] - was[i])); done(); };
+const roll = () => { stopTour(); push(withWay(rolled(st.e))); done(); }, mutate = () => { stopTour(); const h = cur(), p = pos(h), was = PINCH.natural(h).k; push(hold({ v: h.v, e: h.e, t: h.t, s: h.s, m: [...h.m, [rnd(), st.amt]], k: null, ...(h.away === undefined ? {} : { away: h.away }) }, st.e, p, (v, i) => v + p[i] - was[i])); done(); };
 const swap = (h) => { delete h.b; X().hist[X().at] = h; };
 // Each sample remembers where you last put its start, so every test uses the bit you chose.
 const startOf = (smp) => st.starts[smp] || 0;
@@ -189,6 +193,7 @@ const go = (e) => { if (ENGINES[e].soon) return; stopTour(); letGo(); st.e = e; 
 on('engines', (b) => go(+b.dataset.e)); on('types', (b) => { X().want = +b.dataset.t; roll(); }); $('roll').onclick = roll; $('mutate').onclick = mutate; on('dots', (b) => { stopTour(); X().at = +b.dataset.h; done(); });
 $('hero').onpointerdown = (ev) => { if (ev.button) return; const b = $('hero').getBoundingClientRect(), d = Math.hypot((ev.clientX - b.left - b.width / 2) / b.width, (ev.clientY - b.top - b.height / 2) / b.height) * 2; pressed = true; hear(clamp(1.15 - d * .7, .35, 1)); follow(ev, () => {}, letGo); };
 $('hero').onkeydown = (ev) => { if (ev.key === 'Enter' && !ev.repeat) { ev.preventDefault(); pressed = true; hear(); } }; $('hero').onkeyup = (ev) => { if (ev.key === 'Enter') letGo(); };
+on('ways', (b) => { const h = cur(), away = b.dataset.away === '1'; if (leaves(h) === away) return; stopTour(); shapeOf(h).away = away; swap({ ...h, away }); done(); });
 on('ends', (b) => { const q = shapeOf(cur()); q.gate = b.dataset.gate === '1'; if (q.gate) msg('Hold her down, then let go.'); draw(); store(); });
 $('tweak').onclick = () => { st.open = !st.open; draw(); store(); };
 const stepOf = (i) => { const d = PINCH.knobs(cur())[i]; return d.kind === 'int' ? 1 / (d.hi - d.lo) : .01; }; let raf;
@@ -267,13 +272,13 @@ function tick() { const T = 60 / BPM / 4; while (nextT < ac.currentTime + .25) {
   setTimeout(() => { if (!playing) return; document.querySelectorAll('.ln .now').forEach((b) => b.classList.remove('now')); document.querySelectorAll('.ln [data-s="' + s + '"]').forEach((b) => b.classList.add('now')); }, Math.max(0, (t - ac.currentTime) * 1000)); step = (step + 1) % 16; nextT += T; if (nextT < ac.currentTime) nextT = ac.currentTime + .05; } }
 async function toggle() { if (!S()) return; audio(); playing = !playing; $('play').textContent = playing ? 'STOP' : 'PLAY'; $('play').setAttribute('aria-label', playing ? 'Stop the beat' : 'Play the beat'); clearInterval(timer); if (playing) { const me = toggle.n = {}; for (const e of LIVE) beatOf[e] = null; await Promise.all(LIVE.map((e) => make(cur(e), 'need').then((r) => { beatOf[e] = r; }))); if (!playing || toggle.n !== me) return; step = 0; nextT = ac.currentTime + .1; tick(); timer = setInterval(tick, 40); } else { document.querySelectorAll('.ln .now').forEach((b) => b.classList.remove('now')); for (const e of LIVE) silence('beat' + e); } }
 $('play').onclick = toggle; on('grid', (b) => { const l = b.dataset.l, s = +b.dataset.s; st.g[l][s] = !st.g[l][s]; b.setAttribute('aria-pressed', st.g[l][s]); store(); });
-const flags = () => { $('back').setAttribute('aria-pressed', st.back); [...$('lens').children].forEach((b) => b.setAttribute('aria-pressed', +b.dataset.n === st.len)); }; $('back').onclick = () => { st.back = !st.back; flags(); store(); }; on('lens', (b) => { st.len = +b.dataset.n; flags(); store(); }); $('all').onclick = () => { for (const e of LIVE) push(rolled(e), e); done(); }; $('clr').onclick = () => { for (const e of LIVE) st.g[e] = bits(PAT[e]); grid(); store(); };
+const flags = () => { $('back').setAttribute('aria-pressed', st.back); [...$('lens').children].forEach((b) => b.setAttribute('aria-pressed', +b.dataset.n === st.len)); }; $('back').onclick = () => { st.back = !st.back; flags(); store(); }; on('lens', (b) => { st.len = +b.dataset.n; flags(); store(); }); $('all').onclick = () => { for (const e of LIVE) push(withWay(rolled(e)), e); done(); }; $('clr').onclick = () => { for (const e of LIVE) st.g[e] = bits(PAT[e]); grid(); store(); };
 
 //== Votes ====================================================================
 // One sound is judged at a time, in three steps: listen to it on all ten samples, cross out any it doesn't work on, then Keep or Bin the sound.
 // Nothing counts until you press something: hearing a sample only says you have heard it. Every press can be undone by pressing it again.
 const TEN = Object.keys(CRATE);
-const rid = (h) => 'r-' + [h.e, h.t, h.s, h.m.map((m) => m[0] + '.' + Math.round(m[1] * 100)).join('_') || '0', h.k ? h.k.map((v) => Math.round(v * 1000)).join('_') : '0', 'v' + h.v].join('-');
+const rid = (h) => 'r-' + [h.e, h.t, h.s, h.m.map((m) => m[0] + '.' + Math.round(m[1] * 100)).join('_') || '0', h.k ? h.k.map((v) => Math.round(v * 1000)).join('_') : '0', 'v' + h.v + turned(h)].join('-');
 const blank = (h) => ({ engine: ENGINES[h.e].name, type: kind(h), name: title(h), e: h.e, t: h.t, s: h.s, m: h.m.map((m) => ({ s: m[0], a: m[1] })), k: h.k, v: h.v, verdict: null, weak: {}, heard: [], at: 0 });
 const batchIds = batch.map((h) => rid(h)), of = (h) => votes[rid(h)], edit = (h) => votes[rid(h)] = votes[rid(h)] || blank(h), said = (v) => !!v && (!!v.verdict || Object.keys(v.weak).length > 0);
 const heardOn = (v) => v ? TEN.filter((i) => v.heard.includes(i)) : [], worksOn = (v) => heardOn(v).filter((i) => !v.weak[i]);

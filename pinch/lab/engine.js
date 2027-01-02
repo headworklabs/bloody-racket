@@ -230,22 +230,32 @@ const PINCH = (() => {
     return { L: Lc, R: Rc, tune, hz: 440 * ratio((tune.note === null ? 48 + (tune.lift || 0) : tune.note) + key - 69), smeared: src.smeared, bite: 0, cl, fz, dt };
   }
 
-  function bender(h, K, x, p, key, q) {
-    const [n, reach, curve, len, bite, cl, fz, dt] = K, T = h.t, reg = x[0] < .14 ? -1 : 0, tune = tuning(p, n, reg), sec = len / 1000, N = Math.ceil(sec * SR), r0 = ratio(tune.st + key), shape = (u) => Math.pow(u, Math.pow(2.6, -curve));
+  /** Land starts away from the note and arrives on it. Leave (`away`) starts on the note and goes. Brake leaves unless told otherwise; the rest land.
+      Held in Gate, a landed note stays where it landed until you let go. */
+  const leaves = (h) => h.away === undefined ? h.t === 2 : !!h.away;
+  function bender(h, K, x, p, key, q, env) {
+    const [n, reach, curve, len, bite, cl, fz, dt] = K, T = h.t, reg = x[0] < .14 ? -1 : 0, tune = tuning(p, n, reg), sec = len / 1000, away = leaves(h), held = !away && !!(env && env.gate), all = held ? Math.max(4, sec + 2) : sec, N = Math.ceil(all * SR), r0 = ratio(tune.st + key), shape = (u) => Math.pow(u, Math.pow(2.6, -curve));
     const glide = T === 0 ? .72 + x[1] * .2 : T === 1 ? .9 : 1, vibHz = 4 + x[2] * 2.6, vib = .28 + x[3] * .4, dipAt = .22 + x[4] * .22;
+    const wobble = (t, u) => Math.sin(TAU * vibHz * t) * vib * Math.pow(Math.min(u, 1), 1.3);
     const st = (t) => { const u = t / sec;
+      if (away && T !== 2) { const go = shape(clamp(u / .94)), dip = reach * .35;
+        if (T === 1) return reach * go;
+        if (T === 3) return u < dipAt ? -dip * Math.sin(u / dipAt * Math.PI / 2) : -dip + (reach + dip) * shape(clamp((u - dipAt) / (.94 - dipAt)));
+        return -reach * go + (T === 4 ? wobble(t, u) : 0); }
+      if (T === 2 && !away) return -reach * (1 - shape(clamp(u / .8)));   // a record spinning up to speed
       if (T === 0) return reach * (1 - shape(clamp(u / glide)));
       if (T === 1) return -reach * (1 - shape(clamp(u / glide)));
       if (T === 2) return -reach * Math.pow(u, lerp(1.7, .8, (curve + 1) / 2));
       if (T === 3) return u < dipAt ? -reach * Math.sin(u / dipAt * Math.PI / 2) : -reach * (1 - shape(clamp((u - dipAt) / (.94 - dipAt) * 1.02)));
-      return reach * (1 - shape(clamp(u / .9))) + Math.sin(TAU * vibHz * t) * vib * Math.pow(u, 1.3); };
+      return reach * (1 - shape(clamp(u / .9))) + wobble(t, u); };
     const path = new Float64Array(N); for (let i = 0; i < N; i++) path[i] = ratio(st(i / SR)); let need = 0; for (let i = 0; i < N; i += 32) need += r0 * path[i] * 32;
     // Smear first, then bend: a bend eats the sample, and short ones run out.
     const src = extend(p, need + 64, x[5] < .5 ? 'stretch' : 'grains', q, T === 4 || (T !== 2 && x[6] < .45)), two = src.ch[0] !== src.ch[1], A = bend(src.ch[0], N, r0, 0, path), B = two ? bend(src.ch[1], N, r0, 0, path) : A.slice();
     const base = biteHz(bite);
     const hzs = new Float64Array(Math.ceil(N / 16)), amp = new Float64Array(N);
-    for (let i = 0; i < N; i += 16) { const t = i / SR, u = t / sec; hzs[i >> 4] = clamp(T === 2 ? base * ratio(st(t) * 1.15) + 60 : T === 1 || T === 3 ? base * lerp(.45, 1.5, u) : base * lerp(1.5, .55, u), 80, 19000); }
-    for (let i = 0; i < N; i++) { const t = i / SR, u = t / sec, a = T === 1 || T === 3 ? Math.min(1, .5 + u * .7) * clamp((sec - t) / .007) : T === 2 ? Math.pow(clamp((1 - u) * 3), .6) : clamp((1 - u) / (T === 4 ? .35 : .3)) ** 1.3; amp[i] = a * Math.min(1, t / .002); }
+    for (let i = 0; i < N; i += 16) { const t = i / SR, u = Math.min(1, t / sec); hzs[i >> 4] = clamp(T === 2 ? base * ratio(st(t) * 1.15) + 60 : T === 1 || T === 3 ? base * lerp(.45, 1.5, u) : base * lerp(1.5, .55, u), 80, 19000); }
+    const end = (t, u) => held ? Math.pow(clamp((all - t) / .8), 1.3) : clamp((1 - u) / .3) ** 1.3;
+    for (let i = 0; i < N; i++) { const t = i / SR, u = t / sec, a = T === 2 && !away ? Math.min(1, .25 + u * 2.5) * end(t, u) : held ? (T === 1 || T === 3 ? Math.min(1, .5 + u * .7) : 1) * end(t, u) : T === 1 || T === 3 ? Math.min(1, .5 + u * .7) * clamp((sec - t) / .007) : T === 2 ? Math.pow(clamp((1 - u) * 3), .6) : clamp((1 - u) / (T === 4 ? .35 : .3)) ** 1.3; amp[i] = a * Math.min(1, t / .002); }
     sweep([A, B], hzs, .9, .6, amp);
     return { L: A, R: B, tune, hz: 440 * ratio((tune.note === null ? 48 : tune.note) + key - 69), smeared: src.smeared, bite: 0, cl, fz, dt };
   }
@@ -316,6 +326,6 @@ const PINCH = (() => {
   const shape = (d, n, h, y0 = h / 2, tall = h * .47) => { const up = [], dn = [], pk = peakOf(d) || 1e-6; for (let i = 0; i < n; i++) { let m = 0; const a = Math.floor(i * d.length / n), b = Math.max(a + 1, Math.floor((i + 1) * d.length / n)), j = Math.max(1, Math.floor((b - a) / 200)); for (let q = a; q < b; q += j) m = Math.max(m, Math.abs(d[q] || 0)); m = Math.max(.012, m / pk); up.push([i / (n - 1), y0 - m * tall]); dn.push([i / (n - 1), y0 + m * tall]); } return [...up, ...dn.reverse()]; };
   /** Everything the page needs to play and draw a sound, as plain data that can cross from a worker. */
   function make(h, data, start, opt) { const o = render(h, data, start, opt), t = o.tune; let all = o.L; if (o.wet) { all = o.wet[0].slice(); for (let j = 0; j < o.L.length && j < all.length; j++) all[j] += o.L[j]; } return { L: o.L, R: o.R, wet: o.wet || null, gain: o.gain, seconds: o.seconds, note: t.note === null ? null : t.note + opt.key, st: t.st - (t.lift || 0), pts: shape(all, 110, 46, 23, 21) }; }
-  return { shape, make, SR, ENGINES, LIVE, CHORDS, TIMES, rng, real, place, knobs, natural, pos, prepare, tuning, noteName, render, fresh: () => 1 };
+  return { shape, make, leaves, SR, ENGINES, LIVE, CHORDS, TIMES, rng, real, place, knobs, natural, pos, prepare, tuning, noteName, render, fresh: () => 1 };
 })();
 if (typeof module !== 'undefined') module.exports = PINCH;

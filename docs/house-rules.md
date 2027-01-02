@@ -106,6 +106,10 @@ Weight comes from fill, not from size alone. Each level gets one treatment, and 
 - Roll and Mutate never touch Gate, Tail or Level.
 - In Pinch, Tail is called **Release**, and each Type remembers its own Gate and Release, not each engine. Zap still says Tail.
 
+**Land and Leave** (Pinch's Bend only)
+- A second switch beside Trigger and Gate. Land arrives on the note, Leave starts on it and goes. It sits there because it changes what the hero does, and what Gate means.
+- It's saved with the sound. Each second choice remembers its own, and Roll and Mutate never touch it.
+
 **Switches**
 - The chosen side is a filled pill floating on a light track. It has to be obvious at a glance which side is on.
 

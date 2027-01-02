@@ -40,6 +40,7 @@ From `pinch/lab/`:
 | `python3 check.py` | Every control on the page |
 | `python3 async.py` | Quick taps, fast rolls and running without workers |
 | `node hoover.js` | Hoover's pitch surges past the note and settles on it |
+| `node bends.js` | Bend's pitch lands on the note, or leaves it, as the switch says |
 | `node oct.js` | Reese, Hoover and Organ land in the octave they should |
 
 The Python checks need Playwright with Chromium. To get an old engine to compare with:

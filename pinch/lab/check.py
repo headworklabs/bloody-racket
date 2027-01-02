@@ -67,6 +67,15 @@ with sync_playwright() as p:
     Y=[]
     for i in (1,6,13,19): m.evaluate("i=>{const b=document.querySelectorAll('#round button');scrollTo(0,b[0].getBoundingClientRect().top+scrollY-120)}",i); m.wait_for_timeout(150); y=m.evaluate('scrollY'); m.evaluate("i=>document.querySelectorAll('#round button')[i].click()",i); m.wait_for_timeout(900); Y.append(m.evaluate('scrollY')-y)
     ok('picking in the round never scrolls',Y==[0]*4,Y)
+    way=lambda:pg.get_attribute('#ways [data-away="1"]','aria-pressed')=='true'; word=lambda:pg.text_content('#about')
+    pg.click('#engines [data-e="0"]'); pg.wait_for_timeout(200); ok('no Land or Leave on Synth',not pg.is_visible('#ways')); pg.click('#engines [data-e="2"]'); ok('Land or Leave on Bend',pg.is_visible('#ways'))
+    W=[]
+    for t in range(5): pg.click(f'#types [data-t="{t}"]'); pg.wait_for_timeout(200); W.append(way())
+    ok('only Brake leaves to begin with',W==[False,False,True,False,False],W)
+    pg.click('#types [data-t="0"]'); pg.click('#ways [data-away="1"]'); pg.wait_for_timeout(300); n0=word(); pg.click('#roll'); pg.wait_for_timeout(300); ok('Roll keeps Leave',way() and word()!=n0); pg.click('#mutate'); pg.wait_for_timeout(300); ok('Mutate keeps Leave',way())
+    pg.click('#types [data-t="1"]'); pg.wait_for_timeout(200); l=way(); pg.click('#types [data-t="0"]'); pg.wait_for_timeout(200); ok('each Type remembers its own way',not l and way())
+    pg.click('#ways [data-away="0"]'); pg.wait_for_timeout(200); pg.click('#dots button:nth-child(3)'); pg.wait_for_timeout(200); ok('history brings the way back',way(),word()); pg.click('#types [data-t="2"]'); pg.click('#ways [data-away="0"]'); pg.wait_for_timeout(300); ok('Brake can land',not way()); pg.click('#ends [data-gate="1"]'); pg.wait_for_timeout(600); pg.mouse.move(5,5); pg.wait_for_timeout(2500); pg.locator('#ui').screenshot(path='/tmp/s-ways.png')
+    m.click('#engines [data-e="2"]'); m.wait_for_timeout(500); bx=[m.locator(q).bounding_box() for q in('#ends','#ways')]; ok('both switches on one line on a phone',abs(bx[0]['y']-bx[1]['y'])<2 and bx[1]['x']+bx[1]['width']<390,bx); m.locator('#ui').screenshot(path='/tmp/s-ways-m.png')
     w=m.evaluate('document.documentElement.scrollWidth'); ok('no sideways scroll on a phone',w<=390,(w,m.evaluate("[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>391&&!e.closest('svg')).slice(0,6).map(e=>e.tagName+'#'+e.id+'.'+e.className+' '+Math.round(e.getBoundingClientRect().right))")))
     ok('no script errors',not err,err[:4]); b.close()
 print('BAD' if bad else 'ALL OK',bad)
