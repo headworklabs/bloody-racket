@@ -1,8 +1,11 @@
-# Pinch
+# Harm
 
-The sampler in the family: grab a small bit of any sound and turn it into something else. Pick a sample, set where it starts, pick an engine and a Type, then Roll.
+Called Pinch until 2 January 2027. The sampler in the family: grab a small bit of any sound and turn it into something else. Pick a sample, set where it starts, pick an engine and a Type, then Roll.
 
-There is no plugin yet. This is **Pinch Lab**, a page that plays every sound, used to decide which Types are good enough to build.
+There is no plugin yet. There are two things here:
+
+- **Harm Lab** (`lab/`), a page that plays every sound, used to decide which Types are good enough to build.
+- **The approved design** (`design/`), and a [brief](design/brief.md) for building it.
 
 | Engine | Types | State |
 |---|---|---|
@@ -21,12 +24,13 @@ There is no plugin yet. This is **Pinch Lab**, a page that plays every sound, us
 - `lab/presets.js`: presets that come with the lab. New ones are made with **Make Preset** and live in the page's own storage, each with a copy of its sample if it isn't one of the ten
 - `lab/batch2.js`: sounds shaped by hand, added to the voting list. **Add to it, never edit what's there**
 - `lab/samples/`: ten very different test sounds, written by `make_samples.py`. Speech is CMU Flite and the rest is synthesised, so nothing needs clearing. They are for testing, not for shipping
-- `lab/hero.py`: draws the Mona Lisa into `hero.svg.txt`. The page holds a copy split into layers, so changes have to be carried across by hand
+- `lab/look/`: the cutting mat and the sheet of paper, as pictures
+- `design/harm.dc.html`: the approved design. It only runs on its Claude Design canvas, but every size, colour and position is readable in it. `design/*.png` shows each screen, and `design/fonts/` has the fonts with their licences
 - `guide/guide.md`: the user guide. `guide/shots.py` retakes its pictures
 
 ## Run it
 
-From `pinch/lab/`:
+From `harm/lab/`:
 
     python3 -m http.server
 
@@ -34,7 +38,7 @@ Then open http://localhost:8000. It needs a server, because browsers won't load 
 
 ## Working on it
 
-From `pinch/lab/`:
+From `harm/lab/`:
 
 | Run | Proves |
 |---|---|
@@ -51,7 +55,11 @@ From `pinch/lab/`:
 
 The Python checks need Playwright with Chromium. To get an old engine to compare with:
 
-    git show <commit>:pinch/lab/engine.js > /tmp/old-engine.js
+    git show <commit>:harm/lab/engine.js > /tmp/old-engine.js     # pinch/lab/ before the rename
+
+## Old names that stay
+
+The engine still calls itself `PINCH`, and the browser and database still store things under `pinch1`, `pinch1v`, `pinch1p` and `pinchlab`. Renaming those would lose votes and presets.
 
 ## Learned the hard way
 

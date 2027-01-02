@@ -12,7 +12,7 @@ with sync_playwright() as p:
     for mode in ('workers','no workers','worker file missing'):
         c=b.new_context(viewport={'width':820,'height':1180}); m=c.new_page(); er=[]; m.on('pageerror',lambda e:er.append(str(e))); m.add_init_script(LOG+("window.Worker=function(){throw Error('no')};" if mode=='no workers' else ''))
         if mode=='worker file missing': m.route('**/worker.js',lambda r:r.fulfill(status=404,body=''))
-        m.goto(U); m.wait_for_function('window.__ready'); m.click('#done'); m.wait_for_timeout(1500); m.click('#engines [data-e="0"]'); m.wait_for_timeout(2500)
+        m.goto(U); m.wait_for_function('window.__ready'); m.wait_for_timeout(1500); m.click('#engines [data-e="0"]'); m.wait_for_timeout(2500)
         about=lambda:m.text_content('#about')
         m.evaluate('__ev.length=0'); m.click('#types [data-t="1"]'); m.wait_for_timeout(2500); ok(mode+': a roll plays once',sum(e[0]=='start' for e in m.evaluate('__ev'))==1)
         # a tap shorter than the making: it must still sound, then stop

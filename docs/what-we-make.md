@@ -8,7 +8,7 @@ Written 1 January 2027. Read this before starting a synth, designing an engine o
 
 | | What it means | Which ones |
 |---|---|---|
-| **Inspire** | Gives you a sound you wouldn't have reached alone, and makes you want to use it. This is where "opinionated and useful" comes in. | Donk, Zap, Pinch |
+| **Inspire** | Gives you a sound you wouldn't have reached alone, and makes you want to use it. This is where "opinionated and useful" comes in. | Donk, Zap, Harm |
 | **Finish** | Helps turn a good loop into a whole track. | Brood (may end up being called Palette), a different type of synth from the three above |
 
 Swoon and Racket haven't been placed yet.
@@ -57,4 +57,4 @@ When a Type fails:
 - **After a round:** if a Type keeps getting binned or left unmarked, ask which test it's failing before changing the recipe.
 - **Start from first principles.** Judge a sound against what we set out to make, not side by side with other plugins. A quick look round before starting is fine. After that, trust the taste.
 
-Written while planning Pinch, and meant for every synth, including future Donk and Zap labs. Sounds already approved in Donk and Zap stay as they are.
+Written while planning Harm (then called Pinch), and meant for every synth, including future Donk and Zap labs. Sounds already approved in Donk and Zap stay as they are.

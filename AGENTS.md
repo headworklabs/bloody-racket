@@ -9,6 +9,7 @@ For Claude, and any other agent working in this repo. This page says where thing
 | Build, test or change a synth | That synth's own `README.md` |
 | Start a synth, engine, Type or lab | [What we make](docs/what-we-make.md): whether it deserves to exist |
 | Touch anything you can see or click | [House rules](docs/house-rules.md): how every synth looks, behaves and talks |
+| Build Harm's interface | [Harm's build brief](harm/design/brief.md), and the design beside it |
 
 ## One home for everything
 
@@ -23,7 +24,7 @@ Don't copy any of these into another. Code comments explain tricky code, not tas
 
 ## Never
 
-- **Change a signed-off sound.** Run the synth's identity test (`golden.py`, or `same.js` for Pinch) before and after touching its engine. New ideas get a new version.
+- **Change a signed-off sound.** Run the synth's identity test (`golden.py`, or `same.js` for Harm) before and after touching its engine. New ideas get a new version.
 - **Edit a batch of sounds people have voted on.**
 - **Add a scientific display.** No envelope, LFO or filter graphs, unless James asks for one.
 - **Treat hearing as voting.** Only an explicit Keep or Bin counts.
@@ -49,4 +50,6 @@ Short, fun and straight to the point. They go onto the website as they are.
 - Make sounds in a worker, never on the page's own thread.
 - Never animate anything with an SVG filter on it.
 - Test in Safari's engine as well as Chrome.
-- The synth at the top uses the real layout. The beat and its Play button go at the bottom.
+- The synth at the top wears the real look and layout, even where something isn't built yet. The page says what's missing.
+- Never rename what a browser or database has stored, or votes and presets are lost. Harm's still say `pinch`.
+- The beat and its Play button go at the bottom.

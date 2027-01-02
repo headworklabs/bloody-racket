@@ -1,4 +1,4 @@
-"""Makes Pinch Lab's ten test sounds. Speech is CMU Flite through ffmpeg; the rest is synthesised here, so nothing needs clearing."""
+"""Makes Harm Lab's ten test sounds. Speech is CMU Flite through ffmpeg; the rest is synthesised here, so nothing needs clearing."""
 import numpy as np, subprocess, wave, pathlib
 from scipy.signal import butter, sosfilt, lfilter, resample_poly
 SR=44100; out=pathlib.Path(__file__).parent/'samples'; R=np.random.default_rng(7)

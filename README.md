@@ -2,13 +2,13 @@
 
 **Simple and effective tools to inspire and finish your tracks.**
 
-A family of synth plugins: **Donk** (drum hits), **Zap** (laser FX), **Pinch** (a sampler that turns one sound into something else), **Brood** (one sample in, a family of variations out), **Swoon** (risers and downers) and **Racket** (the drum machine).
+A family of synth plugins: **Donk** (drum hits), **Zap** (laser FX), **Harm** (a sampler that turns one sound into something else), **Brood** (one sample in, a family of variations out), **Swoon** (risers and downers) and **Racket** (the drum machine).
 
-Donk and Zap exist so far, and Pinch is a playable [lab](pinch/README.md). Sound engines are written in [Blood](https://github.com/anomalyco/blood), pinned to 0.0.28 because it is pre-alpha. The plugin shell is JUCE.
+Donk and Zap exist so far, and Harm is a playable [lab](harm/README.md) with an approved [design](harm/design/brief.md). Sound engines are written in [Blood](https://github.com/anomalyco/blood), pinned to 0.0.28 because it is pre-alpha. The plugin shell is JUCE.
 
-| Donk | Zap |
-|---|---|
-| ![Donk](donk/ui/design/pocket.png) | ![Zap](zap/ui/design/zap.png) |
+| Donk | Zap | Harm |
+|---|---|---|
+| ![Donk](donk/ui/design/pocket.png) | ![Zap](zap/ui/design/zap.png) | ![Harm](harm/design/1-main.png) |
 
 ## Install on Windows
 

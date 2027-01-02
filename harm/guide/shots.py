@@ -1,4 +1,4 @@
-"""Takes the guide's screenshots from the real page, so they never go stale. Run from anywhere: python3 pinch/guide/shots.py"""
+"""Takes the guide's screenshots from the real page, so they never go stale. Run from anywhere: python3 harm/guide/shots.py"""
 import functools, http.server, pathlib, threading
 from playwright.sync_api import sync_playwright
 
@@ -14,11 +14,12 @@ with sync_playwright() as p:
     page.goto(f'http://127.0.0.1:{server.server_port}/index.html')
     page.wait_for_function('window.__ready')
     page.evaluate('document.fonts.ready'); page.wait_for_timeout(800)
+    page.click('#smp'); page.wait_for_timeout(400)
     strip = page.locator('#strip').bounding_box(); y = strip['y'] + strip['height'] / 2   # drag the start to the second word
     page.mouse.move(strip['x'] + 5, y); page.mouse.down(); page.mouse.move(strip['x'] + strip['width'] * .2, y, steps=6); page.mouse.up(); page.wait_for_timeout(400)
-    page.locator('#load').screenshot(path=HERE / 'load.png')
+    page.wait_for_timeout(2500); page.locator('#ui').screenshot(path=HERE / 'load.png')
     page.click('#done'); page.click('#engines [data-e="0"]'); page.wait_for_timeout(800)
     page.click('#types [data-t="2"]'); page.mouse.move(5, 5); page.wait_for_timeout(5000)
-    page.locator('#ui').screenshot(path=HERE / 'pinch.png')
+    page.locator('#ui').screenshot(path=HERE / 'harm.png')
     page.click('#tweak'); page.mouse.move(5, 5); page.wait_for_timeout(800)
     page.locator('#ui').screenshot(path=HERE / 'tweak.png')
