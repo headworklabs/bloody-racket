@@ -1,0 +1,4 @@
+// Measures the pitch of the finished sound, to prove the move is really there.
+const A=require('./engine.js');const SR=44100,d=new Float32Array(SR*2);for(let i=0;i<d.length;i++){for(let k=1;k<12;k++)d[i]+=Math.sin(2*Math.PI*261.63*k*i/SR)/k*.3}
+const f0=(x,at)=>{const W=1100;let b=0,best=0;const c=[];for(let l=60;l<900;l++){let s=0,a=0,e=0;for(let i=0;i<W;i++){const p=x[at+i],q=x[at+i+l];s+=p*q;a+=p*p;e+=q*q}c[l]=s/Math.sqrt(a*e+1e-9);best=Math.max(best,c[l])}for(let l=61;l<899;l++)if(c[l]>best*.93&&c[l]>=c[l-1]&&c[l]>=c[l+1])return SR/l;return 0};
+for(const s of[5272,4873,3356,4463]){const h={v:1,e:0,t:2,s,m:[],k:null},k=A.natural(h).k.slice();k[1]=0;k[2]=0;k[3]=0;k[5]=k[6]=k[7]=0;h.k=k;const o=A.render(h,d,0,{key:-12,env:{a:0,d:null,s:1,r:0,gate:true}});console.log(s,[10,30,50,70,90,110,130,160,200,250,300,400,600,1000].map(ms=>{const f=f0(o.L,Math.round(ms*44.1));let st=12*Math.log2(f/130.81);while(st>9)st-=12;return ms+'ms '+st.toFixed(1)}).join('  '))}

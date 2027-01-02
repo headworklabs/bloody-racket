@@ -1,0 +1,10 @@
+// Proves a change to the engine left the sound alone: node same.js <old engine path>. Every round 1 sound, all ten samples, with the envelope and octave each Type really uses, plus odd keys and mutations.
+const fs=require('fs'),vm=require('vm'),path=require('path');const A=require('./engine.js'),m={exports:{}};vm.runInThisContext('(function(module){'+fs.readFileSync(process.argv[2],'utf8')+'\n})')(m);const B=m.exports;
+const load=n=>{const b=fs.readFileSync(path.join(__dirname,'samples',n));return Float32Array.from(new Int16Array(b.buffer.slice(b.byteOffset+44,b.byteOffset+b.length)),v=>v/32768)};
+const list=eval(fs.readFileSync(path.join(__dirname,'batch1.js'),'utf8').replace('const BATCH1 =','globalThis.B1 =')+';B1');
+const SH=[[0,0,0],[1,1,-24],[1,.35,-12],[1,.6,0],[0,0,0]];let n=0,bad=0,worst=0,ta=0,tb=0,by={};
+const go=(h,d,o,tag)=>{let t=performance.now();const a=A.render(h,d,0,o);ta+=performance.now()-t;t=performance.now();const b=B.render(h,d,0,o);tb+=performance.now()-t;n++;
+ let e=Math.abs(a.gain-b.gain)/b.gain,pk=1e-6;const prs=[[a.L,b.L],[a.R,b.R],...(a.wet?[[a.wet[0],b.wet[0]],[a.wet[1],b.wet[1]]]:[])];if(a.L.length!==b.L.length||(a.wet&&a.wet[0].length!==b.wet[0].length))e=9;for(const[p]of prs)for(const v of p)pk=Math.max(pk,Math.abs(v));for(const[p,q]of prs)for(let i=0;i<p.length;i++){const w=Math.abs(p[i]-q[i])/pk;if(!(w<=e))e=w}
+ worst=Math.max(worst,e);const k=A.ENGINES[h.e].types[h.t];by[k]=Math.max(by[k]||0,e);if(!(e<1e-3)){bad++;if(bad<6)console.log('DIFFERENT',tag,e)}};
+for(const f of fs.readdirSync(path.join(__dirname,'samples'))){const d=load(f);for(const[e,t,s]of list){const q=e===0?SH[t]:[0,0,0],h={v:1,e,t,s,m:[],k:null};go(h,d,{key:q[2],env:{a:20,d:null,s:q[1],r:0,gate:!!q[0]}},[e,t,s,f]);if(s%3===0)go({...h,m:[[s%50,.6]]},d,{key:q[2]+7,env:{a:5,d:e?300:null,s:.3,r:80,gate:false}},[e,t,s,f,'mutated'])}}
+console.log('compared',n,'different',bad,'| largest error',(20*Math.log10(worst||1e-12)).toFixed(0)+' dB below full | seconds now',(ta/1000).toFixed(1),'before',(tb/1000).toFixed(1));console.log(Object.entries(by).map(([k,v])=>k+' '+(20*Math.log10(v||1e-12)).toFixed(0)).join(', '));

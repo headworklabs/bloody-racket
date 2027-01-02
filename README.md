@@ -4,7 +4,7 @@
 
 A family of synth plugins: **Donk** (drum hits), **Zap** (laser FX), **Pinch** (a sampler that turns one sound into something else), **Brood** (one sample in, a family of variations out), **Swoon** (risers and downers) and **Racket** (the drum machine).
 
-Donk and Zap exist so far. Sound engines are written in [Blood](https://github.com/anomalyco/blood), pinned to 0.0.28 because it is pre-alpha. The plugin shell is JUCE.
+Donk and Zap exist so far, and Pinch is a playable [lab](pinch/README.md). Sound engines are written in [Blood](https://github.com/anomalyco/blood), pinned to 0.0.28 because it is pre-alpha. The plugin shell is JUCE.
 
 | Donk | Zap |
 |---|---|
