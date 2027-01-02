@@ -311,6 +311,7 @@ function result(v) { const n = heardOn(v).length, w = worksOn(v).length, x = v ?
 function paint() {
   const h = cur(), rh = rid(h), v = votes[rh], going = touring(h), all = [...TEN, ...(S() && !CRATE[st.smp] ? [st.smp] : [])], box = $('ten'), key = all.join(); if (box.dataset.key !== key) { box.dataset.key = key; box.replaceChildren(...all.map((i) => { const d = document.createElement('div'); d.className = 'tile'; d.dataset.i = i; d.innerHTML = '<button class="go"><b></b><small></small></button><button class="x">' + MARK + '</button>'; return d; })); }
   for (const d of box.children) { const i = d.dataset.i, nm = CRATE[i] || (samples[i] || {}).name || 'Yours', x = !!(v && v.weak[i]), on = st.smp === i, hd = !!(v && v.heard.includes(i)), works = !!v && v.verdict === 'keep' && hd && !x; d.className = 'tile' + (on ? ' on' : '') + (x ? ' crossed' : '') + (works ? ' works' : ''); text(d.querySelector('b'), nm); text(d.querySelector('small'), on && going ? 'Playing' : x ? 'Crossed out' : works ? 'Works' : hd ? 'Heard' : 'Not heard yet'); const b = d.querySelector('.x'); b.setAttribute('aria-pressed', x); b.title = x ? 'Undo' : 'Cross out ' + nm; b.setAttribute('aria-label', (x ? 'Undo the cross on ' : 'Cross out ') + nm); }
+  for (const b of $('presets').children) { const p = PRESETS[b.dataset.p]; b.setAttribute('aria-current', rid(p.h) === rh && p.smp === st.smp); }
   text($('jName'), title(h)); text($('jState'), result(v)); text($('run'), going ? 'Stop' : 'Play Through'); for (const [a, k] of [['keep', 'keep'], ['bin', 'bin'], ['jKeep', 'keep'], ['jBin', 'bin']]) $(a).setAttribute('aria-pressed', !!v && v.verdict === k); $('next').classList.toggle('ready', !!v && !!v.verdict);
   $('judge').classList.toggle('binned', !!v && v.verdict === 'bin');
   for (const b of $('hits').querySelectorAll('[data-i]')) { const x = votes[batchIds[b.dataset.i]]; b.setAttribute('aria-current', batchIds[b.dataset.i] === rh); b.className = x && x.verdict ? x.verdict : ''; const n = heardOn(x).length; text(b.querySelector('small'), !x || !x.verdict ? 'To do' : x.verdict === 'bin' ? 'Binned' : n < 10 ? 'Kept, ' + n + ' heard' : 'Kept ' + worksOn(x).length + '/10'); }
@@ -319,6 +320,13 @@ function paint() {
 }
 $('prog').innerHTML = LIVE.map((e) => '<button data-e="' + e + '">' + ENGINES[e].name + '<small></small></button>').join('');
 function list() { const E = ENGINES[st.voteOn]; $('hits').innerHTML = E.types.map((n, t) => '<div class="ty"><h3>' + n + '</h3><span data-type="' + t + '"></span>' + batch.map((h, i) => h.e === st.voteOn && h.t === t ? '<button data-i="' + i + '"><b>' + h.s + '</b><small></small></button>' : '').join('') + '</div>').join(''); paint(); }
+// Presets bring everything with them: sample, start, sound, envelope, Echo and Level. What was on screen stays in the history.
+$('presets').innerHTML = PRESETS.map((p, i) => '<button data-p="' + i + '"><b>' + p.name + '</b><small>' + kind(p.h) + ' on ' + CRATE[p.smp] + '</small></button>').join('');
+async function load(p) {
+  stopTour(); letGo(); silence(st.e); if (!await use(p.smp, p.start)) return; st.e = p.h.e; const x = X();
+  x.shape[p.h.t] = { ...p.shape, tails: [...p.shape.tails] }; x.env.a = p.attack; x.echo = { ...p.echo }; x.level = p.level; if (rid(cur()) !== rid(p.h)) push({ ...p.h }); tuneEcho(); done();
+}
+on('presets', (b) => load(PRESETS[b.dataset.p]));
 on('prog', (b) => { st.voteOn = +b.dataset.e; list(); store(); }); on('hits', (b) => open(batch[b.dataset.i]));
 on('ten', (b) => { const i = b.parentElement.dataset.i; if (b.className === 'x') cross(i); else playOne(i); });
 $('run').onclick = () => { if (touring(cur())) { stopTour(); silence(st.e); } else playAll(); };
