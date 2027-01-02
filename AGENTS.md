@@ -2,11 +2,13 @@
 
 For Claude, and any other agent working in this repo. This page says where things live and what not to break. The detail is in the files it points to.
 
-## Read first
+## What to read, and when
 
-- [What we make](docs/what-we-make.md): whether a synth, engine or Type deserves to exist
-- [House rules](docs/house-rules.md): how every synth looks, behaves and talks
-- The synth's own `README.md`: how to build and test it
+| Before you | Read |
+|---|---|
+| Build, test or change a synth | That synth's own `README.md` |
+| Start a synth, engine, Type or lab | [What we make](docs/what-we-make.md): whether it deserves to exist |
+| Touch anything you can see or click | [House rules](docs/house-rules.md): how every synth looks, behaves and talks |
 
 ## One home for everything
 
