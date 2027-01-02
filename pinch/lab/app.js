@@ -9,7 +9,7 @@ const INKS = [{ skin: '#ff9cc4', lip: '#e0123f', hill: '#19b8b0', dress: '#ff5a2
 const rnd = () => 1 + Math.floor(Math.random() * 9999), text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 const PAT = { 0: 'x..x......x.....', 2: '..............x.', 3: '....x...........' }, bits = (r) => [...r].map((c) => c === 'x');
 const mk = (e, t, s) => ({ v: 1, e, t, s, m: [], k: null });
-const batch = BATCH1.map(([e, t, s]) => mk(e, t, s));
+const batch = [...BATCH1.map(([e, t, s]) => mk(e, t, s)), ...BATCH2];
 // Attack belongs to the engine. Gate, Decay, Sustain and Release belong to the Type, because a Reese wants to be held and a Rave chord doesn't.
 // So does the octave: it is where the keyboard sits, and the button, the beat and Play Through all play its lowest C.
 const startShape = (e, t) => ({ gate: e === 2 || (e === 0 && t > 0 && t < 4), d: 1, s: e === 0 ? [0, 1, .35, .6, 0][t] : 0, oct: e === 0 ? [0, -2, -1, 0, 0][t] : 0, tails: [0, e === 2 ? 1000 : 120] });
@@ -20,13 +20,13 @@ try { const s = JSON.parse(localStorage.getItem('pinch1')); if (s && s.v === 1) 
 let storing; const store = () => { clearTimeout(storing); storing = setTimeout(() => { try { localStorage.setItem('pinch1', JSON.stringify(st)); localStorage.setItem('pinch1v', JSON.stringify(votes)); } catch { /* private window */ } }, 150); };
 
 //== Samples ==================================================================
-// Built-in ones are files beside the page. Your own stay in this browser and are never uploaded.
+// Built-in ones are files beside the page. Your own stay in this browser, unless you make a preset on one: then a copy is saved with the preset.
 const samples = {};   // id: { id, name, data }
 const box = new Promise((ok) => { try { const r = indexedDB.open('pinchlab', 1); r.onupgradeneeded = () => r.result.createObjectStore('samples', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); } });
 const keepSample = async (s) => { const b = await box; if (b) try { b.transaction('samples', 'readwrite').objectStore('samples').put(s); } catch { /* full or blocked */ } };
 const mine = async () => { const b = await box; return b ? new Promise((ok) => { const r = b.transaction('samples').objectStore('samples').getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => ok([]); }) : []; };
 async function decode(buf) { const c = new OfflineAudioContext(1, 1, SR), a = await c.decodeAudioData(buf), d = new Float32Array(Math.min(a.length, SR * 60)); for (let j = 0; j < a.numberOfChannels; j++) { const x = a.getChannelData(j); for (let i = 0; i < d.length; i++) d[i] += x[i] / a.numberOfChannels; } return { d, cut: a.length > SR * 60 }; }
-const loading = {}; async function need(id) { if (samples[id]) return samples[id]; if (!CRATE[id]) return null; return loading[id] = loading[id] || (async () => { const r = await fetch('samples/' + id + '.wav'); if (!r.ok) throw Error(id); return samples[id] = { id, name: CRATE[id], data: (await decode(await r.arrayBuffer())).d }; })().catch(() => { delete loading[id]; return null; }); }
+const loading = {}; async function need(id) { if (samples[id]) return samples[id]; if (!CRATE[id]) return loading[id] = loading[id] || fetchOwn(id).catch(() => null).then((s) => { delete loading[id]; return s; }); return loading[id] = loading[id] || (async () => { const r = await fetch('samples/' + id + '.wav'); if (!r.ok) throw Error(id); return samples[id] = { id, name: CRATE[id], data: (await decode(await r.arrayBuffer())).d }; })().catch(() => { delete loading[id]; return null; }); }
 const S = () => samples[st.smp];
 const shape = PINCH.shape;
 const svgPath = (pts, w, x0 = 0) => 'M' + pts.map((p) => (x0 + p[0] * w).toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z';
@@ -282,15 +282,15 @@ const flags = () => { $('back').setAttribute('aria-pressed', st.back); [...$('le
 // Nothing counts until you press something: hearing a sample only says you have heard it. Every press can be undone by pressing it again.
 const TEN = Object.keys(CRATE);
 const rid = (h) => 'r-' + [h.e, h.t, h.s, h.m.map((m) => m[0] + '.' + Math.round(m[1] * 100)).join('_') || '0', h.k ? h.k.map((v) => Math.round(v * 1000)).join('_') : '0', 'v' + h.v + turned(h)].join('-');
-const blank = (h) => ({ engine: ENGINES[h.e].name, type: kind(h), name: title(h), e: h.e, t: h.t, s: h.s, m: h.m.map((m) => ({ s: m[0], a: m[1] })), k: h.k, v: h.v, verdict: null, weak: {}, heard: [], at: 0 });
+const blank = (h) => ({ engine: ENGINES[h.e].name, type: kind(h), name: title(h), e: h.e, t: h.t, s: h.s, m: h.m.map((m) => ({ s: m[0], a: m[1] })), k: h.k, v: h.v, ...(h.g ? { g: h.g } : {}), ...(h.away === undefined ? {} : { away: h.away }), verdict: null, weak: {}, heard: [], at: 0 });
 const batchIds = batch.map((h) => rid(h)), of = (h) => votes[rid(h)], edit = (h) => votes[rid(h)] = votes[rid(h)] || blank(h), said = (v) => !!v && (!!v.verdict || Object.keys(v.weak).length > 0);
 const heardOn = (v) => v ? TEN.filter((i) => v.heard.includes(i)) : [], worksOn = (v) => heardOn(v).filter((i) => !v.weak[i]);
 /** Votes from the first version, which were about one sample at a time: a keep stays a keep, and a bin crosses out that sample. */
 function carryOver() { for (const i in votes) { const o = votes[i]; if (i.startsWith('r-') || !o.sample) continue; const h = { v: o.v, e: o.e, t: o.t, s: o.s, m: (o.m || []).map((m) => [m.s, m.a]), k: o.k || null }; if (votes[rid(h)] && !votes[rid(h)].carried) continue; const v = edit(h); v.carried = 1; v.at = Math.max(v.at, o.at); if (!v.heard.includes(o.sample)) v.heard.push(o.sample); if (o.verdict === 'keep') v.verdict = 'keep'; else v.weak[o.sample] = { name: o.sampleName, start: o.start }; } }
 const sending = {}, sent = {}; function save(h) { const i = rid(h), v = votes[i]; delete v.carried; v.at = Date.now(); store(); paint(); if (!db || !(said(v) || sent[i])) return; clearTimeout(sending[i]); sending[i] = setTimeout(() => { sent[i] = 1; db.doc('votes/' + i).set(JSON.parse(JSON.stringify(v))).catch(() => msg('That vote is saved in this browser only.')); }, 500); }
 const judge = (x) => { const v = edit(cur()); v.verdict = v.verdict === x ? null : x; v.env = { ...envOf(cur()), oct: shapeOf(cur()).oct }; save(cur()); };
-const cross = (i) => { const h = cur(), v = edit(h); if (v.weak[i]) delete v.weak[i]; else v.weak[i] = { name: samples[i] ? samples[i].name : CRATE[i], start: startOf(i) }; save(h); };
-const markHeard = (h, i) => { const v = edit(h); if (!v.heard.includes(i)) { v.heard.push(i); save(h); } };
+const cross = (i) => { if (!CRATE[i]) return; const h = cur(), v = edit(h); if (v.weak[i]) delete v.weak[i]; else v.weak[i] = { name: samples[i] ? samples[i].name : CRATE[i], start: startOf(i) }; save(h); };
+const markHeard = (h, i) => { if (!CRATE[i]) return; const v = edit(h); if (!v.heard.includes(i)) { v.heard.push(i); save(h); } };
 
 // Play Through: all ten samples, starting from the chosen one and ending back on it. If you stop it, it stays where you stopped.
 let tour = null; const touring = (h) => !!tour && rid(tour.h) === rid(h);
@@ -309,38 +309,83 @@ function nextUp() { const i = batch.findIndex((q) => rid(q) === rid(cur())), rin
 const MARK = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" fill="none" stroke="currentColor" stroke-width="3.4"/></svg>';
 function result(v) { const n = heardOn(v).length, w = worksOn(v).length, x = v ? Object.keys(v.weak).length : 0; if (!v || !v.verdict) return x ? 'No verdict yet, ' + x + ' crossed out' : 'No verdict yet'; if (v.verdict === 'bin') return 'Binned'; return n < 10 ? 'Kept, heard on ' + n + ' of 10 so far' : 'Kept, works on ' + w + ' of 10'; }
 function paint() {
-  const h = cur(), rh = rid(h), v = votes[rh], going = touring(h), all = [...TEN, ...(S() && !CRATE[st.smp] ? [st.smp] : [])], box = $('ten'), key = all.join(); if (box.dataset.key !== key) { box.dataset.key = key; box.replaceChildren(...all.map((i) => { const d = document.createElement('div'); d.className = 'tile'; d.dataset.i = i; d.innerHTML = '<button class="go"><b></b><small></small></button><button class="x">' + MARK + '</button>'; return d; })); }
+  const h = cur(), rh = rid(h), v = votes[rh], going = touring(h), all = TEN, box = $('ten'), key = all.join(); if (box.dataset.key !== key) { box.dataset.key = key; box.replaceChildren(...all.map((i) => { const d = document.createElement('div'); d.className = 'tile'; d.dataset.i = i; d.innerHTML = '<button class="go"><b></b><small></small></button><button class="x">' + MARK + '</button>'; return d; })); }
   for (const d of box.children) { const i = d.dataset.i, nm = CRATE[i] || (samples[i] || {}).name || 'Yours', x = !!(v && v.weak[i]), on = st.smp === i, hd = !!(v && v.heard.includes(i)), works = !!v && v.verdict === 'keep' && hd && !x; d.className = 'tile' + (on ? ' on' : '') + (x ? ' crossed' : '') + (works ? ' works' : ''); text(d.querySelector('b'), nm); text(d.querySelector('small'), on && going ? 'Playing' : x ? 'Crossed out' : works ? 'Works' : hd ? 'Heard' : 'Not heard yet'); const b = d.querySelector('.x'); b.setAttribute('aria-pressed', x); b.title = x ? 'Undo' : 'Cross out ' + nm; b.setAttribute('aria-label', (x ? 'Undo the cross on ' : 'Cross out ') + nm); }
-  for (const b of $('presets').children) { const p = PRESETS[b.dataset.p]; b.setAttribute('aria-current', rid(p.h) === rh && p.smp === st.smp); }
-  text($('jName'), title(h)); text($('jState'), result(v)); text($('run'), going ? 'Stop' : 'Play Through'); for (const [a, k] of [['keep', 'keep'], ['bin', 'bin'], ['jKeep', 'keep'], ['jBin', 'bin']]) $(a).setAttribute('aria-pressed', !!v && v.verdict === k); $('next').classList.toggle('ready', !!v && !!v.verdict);
+  markPresets();
+  text($('jName'), title(h)); text($('jState'), result(v)); text($('run'), going ? 'Stop' : 'Play Through'); for (const [a, k] of [['jKeep', 'keep'], ['jBin', 'bin']]) $(a).setAttribute('aria-pressed', !!v && v.verdict === k); $('next').classList.toggle('ready', !!v && !!v.verdict);
   $('judge').classList.toggle('binned', !!v && v.verdict === 'bin');
   for (const b of $('hits').querySelectorAll('[data-i]')) { const x = votes[batchIds[b.dataset.i]]; b.setAttribute('aria-current', batchIds[b.dataset.i] === rh); b.className = x && x.verdict ? x.verdict : ''; const n = heardOn(x).length; text(b.querySelector('small'), !x || !x.verdict ? 'To do' : x.verdict === 'bin' ? 'Binned' : n < 10 ? 'Kept, ' + n + ' heard' : 'Kept ' + worksOn(x).length + '/10'); }
   for (const el of $('hits').querySelectorAll('[data-type]')) { const c = {}; for (const x of Object.values(votes)) if (x.weak && x.e === st.voteOn && x.t === +el.dataset.type) for (const i in x.weak) if (CRATE[i]) c[i] = (c[i] || 0) + 1; const top = Object.entries(c).sort((a, z) => z[1] - a[1]).slice(0, 3); text(el, top.length ? 'Crossed out: ' + top.map(([i, m]) => CRATE[i] + (m > 1 ? ' x' + m : '')).join(', ') : ''); }
   const did = (l) => l.filter((i) => (votes[i] || {}).verdict).length; text($('tally'), did(batchIds) + ' of ' + batch.length + ' judged'); for (const q of $('prog').children) { const l = batchIds.filter((x, i) => batch[i].e === +q.dataset.e); q.setAttribute('aria-pressed', +q.dataset.e === st.voteOn); text(q.querySelector('small'), did(l) + ' of ' + l.length); }
 }
 $('prog').innerHTML = LIVE.map((e) => '<button data-e="' + e + '">' + ENGINES[e].name + '<small></small></button>').join('');
-function list() { const E = ENGINES[st.voteOn]; $('hits').innerHTML = E.types.map((n, t) => '<div class="ty"><h3>' + n + '</h3><span data-type="' + t + '"></span>' + batch.map((h, i) => h.e === st.voteOn && h.t === t ? '<button data-i="' + i + '"><b>' + h.s + '</b><small></small></button>' : '').join('') + '</div>').join(''); paint(); }
-// Presets bring everything with them: sample, start, sound, envelope, Echo and Level. What was on screen stays in the history.
-$('presets').innerHTML = PRESETS.map((p, i) => '<button data-p="' + i + '"><b>' + p.name + '</b><small>' + kind(p.h) + ' on ' + CRATE[p.smp] + '</small></button>').join('');
-async function load(p) {
-  stopTour(); letGo(); silence(st.e); if (!await use(p.smp, p.start)) return; st.e = p.h.e; const x = X();
-  x.shape[p.h.t] = { ...p.shape, tails: [...p.shape.tails] }; x.env.a = p.attack; x.echo = { ...p.echo }; x.level = p.level; if (rid(cur()) !== rid(p.h)) push({ ...p.h }); tuneEcho(); done();
+function list() { const E = ENGINES[st.voteOn]; $('hits').innerHTML = E.types.map((n, t) => '<div class="ty"><h3>' + n + '</h3><span data-type="' + t + '"></span>' + batch.map((h, i) => h.e === st.voteOn && h.t === t ? '<button data-i="' + i + '"><b>' + h.s + (h.k ? ' tweaked' : '') + '</b><small></small></button>' : '').join('') + '</div>').join(''); paint(); }
+//== Presets ==================================================================
+// A preset brings everything with it: sample, start, sound, envelope, Echo and Level. They are kept in this browser and in the page's database.
+// A preset on one of your own samples takes a copy of it along, so that it can be opened anywhere and built into the plugin. The ten test samples never change.
+let kept = {}, files = null; try { kept = JSON.parse(localStorage.getItem('pinch1p')) || {}; } catch { /* start with the built-in ones */ }
+PRESETS.forEach((p, i) => { const id = 'built-' + (i + 1); if (!kept[id]) kept[id] = { ...JSON.parse(JSON.stringify(p)), id, smpName: CRATE[p.smp], at: 1, made: 1 }; });
+const keepLocal = () => { try { localStorage.setItem('pinch1p', JSON.stringify(kept)); } catch { /* full or blocked */ } };
+const shelf = () => Object.values(kept).filter((p) => !p.removed).sort((a, b) => b.made - a.made);
+const plain2 = (x) => JSON.parse(JSON.stringify(x));
+/** Everything you hear, as a preset. */
+const snapshot = () => { const h = cur(), x = X(), q = shapeOf(h), { b, ...sound } = h; return plain2({ smp: st.smp, start: st.start, h: h.e === 2 ? { ...sound, away: leaves(h) } : sound, shape: { ...q, away: h.e === 2 ? leaves(h) : undefined }, attack: x.env.a, echo: x.echo, level: x.level }); };
+const sig = (p) => [rid(p.h), p.smp, Math.round(p.start * 1000), p.shape.gate, p.shape.d, p.shape.s, p.shape.oct, ...p.shape.tails, p.attack, Math.round(p.echo.amt * 1000), p.echo.step, p.level].join('|');
+// The database has no lists inside lists, so mutations travel as { s, a }.
+const toDoc = (p) => { const d = plain2(p); d.h.m = d.h.m.map(([s, a]) => ({ s, a })); return d; }, fromDoc = (d) => { const p = plain2(d); p.h.m = (p.h.m || []).map((m) => [m.s, m.a]); return p; };
+const packed = (d) => { let pk = 1; for (const v of d) pk = Math.max(pk, Math.abs(v)); const a = new Int16Array(d.length); for (let i = 0; i < d.length; i++) a[i] = Math.round(d[i] / pk * 32767); const b = new Uint8Array(a.buffer); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return { peak: pk, pcm16: btoa(t) }; };
+const unpacked = (o) => { const t = atob(o.pcm16), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return Float32Array.from(new Int16Array(b.buffer), (v) => v / 32767 * o.peak); };
+async function fetchOwn(id) { const p = Object.values(kept).find((q) => q.smp === id && q.asset); if (!p) return null; const r = await fetch('/_blob/' + p.asset); if (!r.ok) return null; const o = await r.json(), s = { id, name: o.name, data: unpacked(o) }; samples[id] = s; keepSample(s); return s; }
+const sendingP = new Set();
+/** Saves one preset to the database, sending its sample first if it's one of your own and hasn't been sent. Says whether all of it arrived. */
+async function send(p) {
+  if (!db || sendingP.has(p.id)) return false; sendingP.add(p.id);
+  try {
+    if (!CRATE[p.smp] && !p.asset) {
+      const twin = Object.values(kept).find((q) => q.smp === p.smp && q.asset), s = samples[p.smp]; if (twin) p.asset = twin.asset;
+      else if (files && s) p.asset = (await files.upload(new Blob([JSON.stringify({ name: s.name, rate: SR, ...packed(s.data) })], { type: 'application/json' }))).id;
+    }
+    await db.doc('presets/' + p.id).set(toDoc(p)); p.sent = p.at; keepLocal(); return !!(CRATE[p.smp] || p.asset);
+  } catch { return false; } finally { sendingP.delete(p.id); }
 }
-on('presets', (b) => load(PRESETS[b.dataset.p]));
+function shelfSays(t, undo) { const el = $('pState'); el.textContent = t; if (undo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.className = 'act'; b.onclick = undo; el.append(' ', b); } }
+function markPresets() { const now = S() ? sig(snapshot()) : ''; for (const d of $('presets').children) { const on = !!kept[d.dataset.p] && sig(kept[d.dataset.p]) === now; d.classList.toggle('on', on); d.firstChild.setAttribute('aria-current', on); } }
+function drawPresets() {
+  $('presets').replaceChildren(...shelf().map((p) => { const d = document.createElement('div'); d.className = 'tile'; d.dataset.p = p.id; d.innerHTML = '<button class="go"><b></b><small></small></button><button class="x">' + MARK + '</button>'; text(d.querySelector('b'), p.name); text(d.querySelector('small'), p.smpName); const x = d.querySelector('.x'); x.title = 'Delete ' + p.name; x.setAttribute('aria-label', 'Delete ' + p.name); return d; }));
+  $('presets').hidden = !shelf().length; text($('pCount'), shelf().length + ''); markPresets();
+}
+async function makePreset() {
+  if (!S()) return; const p = snapshot(), same = shelf().find((q) => sig(q) === sig(p)); if (same) { msg(same.name + ' is already a preset.'); return; }
+  const base = title(cur()), names = shelf().map((q) => q.name); let n = base, i = 2; while (names.includes(n)) n = base + ' (' + i++ + ')';
+  const t = Date.now(); Object.assign(p, { id: 'p' + t.toString(36) + Math.random().toString(36).slice(2, 7), name: n, smpName: S().name, at: t, made: t }); kept[p.id] = p; keepLocal(); drawPresets(); shelfSays(''); msg('Saved ' + n + ' to Presets.');
+  if (!await send(p)) msg(CRATE[p.smp] ? 'Saved ' + n + ' in this browser. It will sync next time.' : 'Saved ' + n + ' in this browser. Its sample hasn\u2019t been sent yet.');
+}
+function drop(id, gone) { const p = kept[id]; if (!p) return; p.removed = gone; p.at = Date.now(); keepLocal(); drawPresets(); shelfSays(gone ? 'Deleted ' + p.name + '.' : '', gone && (() => drop(id, false))); send(p); }
+async function load(p) {
+  stopTour(); letGo(); silence(st.e); if (!await use(p.smp, p.start)) { shelfSays('The sample for ' + p.name + ' could not be loaded.'); return; } st.e = p.h.e; const x = X(); shelfSays('');
+  x.shape[p.h.t] = { ...p.shape, tails: [...p.shape.tails] }; x.env.a = p.attack; x.echo = { ...p.echo }; x.level = p.level; if (rid(cur()) !== rid(p.h)) push(plain2(p.h)); tuneEcho(); done();
+}
+/** Brings in presets made on other devices, and sends any that haven't got there yet. The newer copy of each wins. */
+async function syncPresets() {
+  try { const s = await db.collection('presets').limit(1000).get(); s.docs.forEach((d) => { const p = fromDoc(d.data()), mine = kept[d.id]; if (!mine || p.at > mine.at) kept[d.id] = { ...p, sent: p.at }; else { if (p.asset && !mine.asset) mine.asset = p.asset; if (p.at === mine.at) mine.sent = p.at; } }); keepLocal(); drawPresets(); if (s.metadata && s.metadata.fromCache) return; } catch { return; }
+  for (const p of Object.values(kept)) if (p.at > 1 && (p.sent !== p.at || (!CRATE[p.smp] && !p.asset && !p.removed))) await send(p);
+}
+on('presets', (b) => { const id = b.parentElement.dataset.p; if (b.className === 'x') drop(id, true); else load(kept[id]); }); $('make').onclick = makePreset;
 on('prog', (b) => { st.voteOn = +b.dataset.e; list(); store(); }); on('hits', (b) => open(batch[b.dataset.i]));
 on('ten', (b) => { const i = b.parentElement.dataset.i; if (b.className === 'x') cross(i); else playOne(i); });
 $('run').onclick = () => { if (touring(cur())) { stopTour(); silence(st.e); } else playAll(); };
-$('keep').onclick = $('jKeep').onclick = () => judge('keep'); $('bin').onclick = $('jBin').onclick = () => judge('bin');
-const next = () => { const n = nextUp(); if (n) open(n); else { stopTour(); text($('jState'), 'That was the last one. All 60 are judged.'); } }; $('next').onclick = next;
+$('jKeep').onclick = () => judge('keep'); $('jBin').onclick = () => judge('bin');
+const next = () => { const n = nextUp(); if (n) open(n); else { stopTour(); text($('jState'), 'That was the last one. All ' + batch.length + ' are judged.'); } }; $('next').onclick = next;
 $('copy').onclick = async () => { const t = Object.entries(votes).filter(([i, v]) => i.startsWith('r-') && said(v)).map(([, v]) => v.engine + ' ' + v.name + ': ' + result(v) + (Object.keys(v.weak).length ? '. Crossed out: ' + Object.values(v.weak).map((w) => w.name).join(', ') : '')).join('\n') || 'No picks yet'; try { await navigator.clipboard.writeText(t); text($('copy'), 'Copied'); } catch { text($('copy'), 'Copy was blocked'); } setTimeout(() => text($('copy'), 'Copy my picks'), 1800); };
 let keyH = 0; addEventListener('keyup', (e) => { if (keyH && e.key.toLowerCase() === 'h') { keyH = 0; letGo(); } });
 addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return; if (e.key === 'Escape' && !$('load').hidden) { openLoad(false); return; } if (!$('load').hidden) return; const f = { h: () => { pressed = true; hear(); keyH = 1; }, r: roll, m: mutate, k: () => judge('keep'), b: () => judge('bin'), x: () => cross(st.smp), n: next, p: () => $('run').click(), ' ': e.target.closest && e.target.closest('button') && e.target.id !== 'play' && e.target !== document.body ? null : toggle }[e.key.toLowerCase()]; if (f) { e.preventDefault(); f(); } });
 
 //== Start ====================================================================
-carryOver(); grid(); flags(); list(); draw();
-(async () => { for (const s of await mine()) samples[s.id] = s; if (!await need(st.smp)) { st.smp = 'spoken-line'; st.start = 0; await need(st.smp); } draw(); if (!st.seen) openLoad(true); for (const i of Object.keys(CRATE)) await need(i); window.__ready = 1; })();
+carryOver(); grid(); flags(); list(); drawPresets(); draw();
+const ready = (async () => { for (const s of await mine()) samples[s.id] = s; if (!await need(st.smp)) { st.smp = 'spoken-line'; st.start = 0; await need(st.smp); } draw(); if (!st.seen) openLoad(true); for (const i of Object.keys(CRATE)) await need(i); window.__ready = 1; })();
 if (window.claude && claude.use) {
   claude.use('db').then(async (d) => { if (!d) return; db = d; try { const s = await d.collection('votes').limit(1000).get(), seen = {}; s.docs.forEach((x) => { const o = x.data(); seen[x.id] = o.at || 1; sent[x.id] = 1; if (!votes[x.id] || votes[x.id].carried || (o.at || 0) > (votes[x.id].at || 0)) votes[x.id] = JSON.parse(JSON.stringify(o)); }); carryOver(); store(); paint(); if (!s.metadata || !s.metadata.fromCache) for (const i in votes) { const v = votes[i]; if (i.startsWith('r-') && said(v) && (!seen[i] || seen[i] < v.at)) await d.doc('votes/' + i).set(JSON.parse(JSON.stringify(v))); } } catch { /* votes stay in this browser */ } }).catch(() => {});
+  Promise.all([claude.use('db'), claude.use('assets').catch(() => null)]).then(async ([d, a]) => { if (!d) return; db = d; files = a; await ready; syncPresets(); }).catch(() => {});
   claude.use('downloads').then((d) => { saver = d; }).catch(() => {});
 }
 }

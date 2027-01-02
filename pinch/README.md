@@ -17,7 +17,8 @@ There is no plugin yet. This is **Pinch Lab**, a page that plays every sound, us
 - `lab/worker.js`: runs the engine in the background, so the page never waits for a sound
 - `lab/app.js` and `lab/index.html`: the page. Rolling, knobs, load screen, keyboard, beat and judging
 - `lab/batch1.js`: round 1, 60 sounds to judge. **Never edit it**
-- `lab/presets.js`: finished sounds worth keeping, each with its sample and every setting. **Add to it, never change what's there**
+- `lab/presets.js`: presets that come with the lab. New ones are made with **Make Preset** and live in the page's own storage, each with a copy of its sample if it isn't one of the ten
+- `lab/batch2.js`: sounds shaped by hand, added to the voting list. **Add to it, never edit what's there**
 - `lab/samples/`: ten very different test sounds, written by `make_samples.py`. Speech is CMU Flite and the rest is synthesised, so nothing needs clearing. They are for testing, not for shipping
 - `lab/hero.py`: draws the Mona Lisa into `hero.svg.txt`. The page holds a copy split into layers, so changes have to be carried across by hand
 - `guide/guide.md`: the user guide. `guide/shots.py` retakes its pictures
@@ -28,7 +29,7 @@ From `pinch/lab/`:
 
     python3 -m http.server
 
-Then open http://localhost:8000. It needs a server, because browsers won't load samples or workers from a plain file. Votes stay in that browser. The copy on claude.ai keeps its own votes, and they are not in this repo.
+Then open http://localhost:8000. It needs a server, because browsers won't load samples or workers from a plain file. Votes and presets stay in that browser. The copy on claude.ai keeps its own, and they are not in this repo. Before copying a preset's sample here, make sure it's ours to share: this repo is public.
 
 ## Working on it
 
@@ -39,6 +40,7 @@ From `pinch/lab/`:
 | `node test_engine.js` | Every Type on every sample: nothing broken, silent or too loud |
 | `node same.js old-engine.js` | A change left the sound alone, over 820 renders |
 | `python3 check.py` | Every control on the page |
+| `python3 presets_check.py` | Presets save, delete, come back, and open on another device with their own sample |
 | `python3 async.py` | Quick taps, fast rolls and running without workers |
 | `node hoover.js` | Hoover's pitch surges past the note and settles on it |
 | `node bends.js` | Bend's pitch lands on the note, or leaves it, as the switch says |
