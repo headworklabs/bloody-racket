@@ -199,9 +199,8 @@ function msg(s, label, act) { $('msg').textContent = s; if (label) { const b = d
 function push(h, e = st.e) { const x = X(e); if (h.b && x.hist[0].b) x.hist[0] = h; else x.hist = [h, ...x.hist].slice(0, HISTORY); x.at = 0; }
 function hold(h, e, from, free) { const D = PINCH.knobs(h), n = PINCH.natural(h).k, k = n.map((v, i) => X(e).lock[i] ? from[i] : free ? PINCH.place(D[i], PINCH.real(D[i], clamp(free(v, i)))) : v); return PINCH.withK(h, same(k, n) ? null : k); }
 const rolled = (e) => { const w = X(e).want, h = mk(e, w < 0 ? Math.floor(Math.random() * 5) : w, rnd());
-  // Bend rolls slow burns most of the time when it leaves, and about a third of the time when it lands, where quick drops earn their keep.
-  // Brake never does: it has to be quick.
-  if (e === 2) h.v = h.t !== 2 && Math.random() < (leaves(withWay(h)) ? .75 : .35) ? 4 : 3;
+  // Bend rolls start from the sounds James kept, and he kept different ones for landing and for leaving. The number stays with the sound, so flipping the switch later never moves its knobs.
+  if (e === 2) h.v = leaves(withWay(h)) ? 6 : 5;
   return hold(h, e, pos(cur(e))); };
 const roll = () => { stopTour(); push(withWay(rolled(st.e))); done(); }, mutate = () => { stopTour(); const h = cur(), p = pos(h), was = PINCH.natural(h).k; push(hold({ v: h.v, e: h.e, t: h.t, s: h.s, m: [...h.m, [rnd(), st.amt]], k: null, ...(h.away === undefined ? {} : { away: h.away }) }, st.e, p, (v, i) => v + p[i] - was[i])); done(); };
 const swap = (h) => { delete h.b; X().hist[X().at] = h; };

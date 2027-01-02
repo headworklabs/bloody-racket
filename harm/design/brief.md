@@ -14,8 +14,8 @@ For the session that builds **Harm Dev**, the real interface, in `harm/ui/`. It 
 | Piece | State |
 |---|---|
 | The look and layout | **Approved.** Don't redesign it |
-| Synth | Sound signed off. Don't change it |
-| Bend, Dub | Built in the lab. Still being judged |
+| Synth, Bend | Sound signed off. Don't change it |
+| Dub | Built in the lab. Still being judged |
 | Chop, Loop, Drone | Not built. The design shows all six tabs |
 | Built-in samples | None yet. The 70 names in the design are placeholders |
 | Harm Lab (`../lab/`) | Has most of this interface working, with real sound. **Start from its code, not from the mock** |

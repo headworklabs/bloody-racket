@@ -35,6 +35,26 @@ One sound, stacked until it's enormous.
 
 Reese lives at C1 and Hoover at C2, so play them where you'd play a bass and a lead. If your sample has a clear note, Harm tunes it for you.
 
+## Bend
+
+The pitch goes somewhere. You decide whether it comes back.
+
+| Type | What you get |
+|---|---|
+| **Dive** | Falls, heavily |
+| **Lift** | Climbs |
+| **Brake** | A record stopping, fast |
+| **Swoop** | Dips, then lunges up |
+| **Warble** | A fall that gets seasick |
+
+> **To Land or to Leave?**
+>
+> **Land** starts somewhere else and arrives on your note, like an 808. **Leave** starts on your note and goes, like the bass in flight fm.
+>
+> Land for riffs. Leave for drama. Two semitones, slowly, is plenty.
+
+Try Dive on Leave: Reach 2, Glide at 4 seconds, and hold the key.
+
 ## Make it yours
 
 ![The Tweak drawer](tweak.png)
@@ -49,4 +69,4 @@ Reese lives at C1 and Hoover at C2, so play them where you'd play a bass and a l
 
 **Harm it again.** Drag the blue button onto the sample's name, and what you've made becomes the new hostage. Make a Reese, then make it a Hoover. Keep going until it scares you.
 
-<!-- Bend, Dub, Chop, Loop and Drone each get a section like Synth's once they're signed off. Whole guide: 500 words at most. -->
+<!-- Dub, Chop, Loop and Drone each get a section like Synth's and Bend's once they're signed off. Whole guide: 500 words at most. -->

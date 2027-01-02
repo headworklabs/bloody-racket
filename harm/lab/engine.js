@@ -61,6 +61,30 @@ const PINCH = (() => {
   for (const t of [0, 1, 3, 4]) for (const [v, from] of [[3, '2-' + t], [4, '2-' + t + '-2']]) { const q = [...RECIPES[from]]; q[6] = [0, 42]; RECIPES['2-' + t + '-' + v] = q; }
   // A Brake is a record stopping: a long way down in well under a second. Any slower or shallower and it turns into a Dive, so it has no slow burn.
   RECIPES['2-2-3'] = RECIPES['2-2-4'] = [0, [18, 36], [-.9, .4], [180, 750], [60, 95], [0, 22], [0, 30], [0, 40]];
+  // Bend, recipes 5 (lands) and 6 (leaves): what James kept. Every new Bend roll starts from one of these, so Roll aims where he found the good ones.
+  // Type, leaves, Reach, Curve (-100 early, 100 late), Glide in ms, then Bite, Clang, Fizz, Dirt. Add a line to steer it, but only with a new recipe number, or saved rolls change.
+  const KEPT = [
+    [0, 0, 2, 70, 3200, 82, 30, 0, 10], [0, 0, 12, -80, 240, 95, 0, 0, 45], [0, 0, 19, 0, 1500, 60, 12, 20, 25],
+    [0, 1, 2, 0, 4000, 55, 0, 5, 0], [0, 1, 7, 100, 2500, 80, 45, 0, 0], [0, 1, 24, 45, 800, 88, 50, 0, 60],
+    [1, 0, 7, -65, 350, 90, 25, 10, 30], [1, 0, 2, 90, 2400, 78, 55, 0, 15], [1, 0, 12, 35, 4000, 45, 8, 30, 5], [1, 0, 12, 50, 2400, 71, 55, 31, 28],
+    [1, 1, 1, 0, 3000, 70, 0, 0, 40], [1, 1, 24, -40, 700, 62, 18, 35, 55],
+    [2, 0, 24, -50, 260, 90, 10, 10, 40], [2, 0, 36, 40, 550, 75, 25, 0, 20],
+    [2, 1, 36, 20, 220, 95, 0, 0, 30], [2, 1, 24, 0, 450, 70, 20, 25, 10],
+    [3, 0, 2, 10, 2200, 60, 45, 0, 15],
+    [3, 1, 3, 90, 3400, 85, 30, 0, 35], [3, 1, 12, 60, 4000, 50, 5, 5, 0], [3, 1, 7, -35, 800, 70, 10, 30, 10],
+    [4, 0, 1, 0, 4000, 65, 20, 0, 5], [4, 0, 2, -17, 2080, 47, 12, 37, 18],
+    [4, 1, 19, 25, 3800, 75, 15, 10, 60], [4, 1, 2, 85, 3200, 80, 50, 0, 30], [4, 1, 5, -40, 1400, 58, 0, 30, 0],
+  ];
+  // Near misses of each Reach that still end somewhere musical.
+  const NEAR = { 1: [1, 1, 2], 2: [2, 2, 1, 3], 3: [3, 3, 2, 5], 5: [5, 5, 3, 7], 7: [7, 7, 5, 8], 12: [12, 12, 12, 10], 19: [19, 19, 17, 24], 24: [24, 24, 19, 31], 36: [36, 36, 31, 24] };
+  /** The move (Reach, Curve, Glide) comes from one kept sound, whole, because those three only make sense together. Three times in four it was kept going the same way, or it came from the other way.
+      The tone comes from the same sound half the time, and from any kept Bend the other half. Then everything shifts a little. */
+  function fromKept(h, D, r) {
+    const way = h.v === 6 ? 1 : 0, mine = KEPT.filter((q) => q[0] === h.t), same = mine.filter((q) => q[1] === way), other = mine.filter((q) => q[1] !== way), any = (a) => a[Math.floor(r() * a.length)];
+    const from = any(r() < .75 ? same : other), near = NEAR[from[2]], reach = near[Math.floor(r() * near.length)], curve = clamp(from[3] / 100 + (r() * 2 - 1) * .2, -1, 1);
+    const [lo, hi] = h.t === 2 ? [180, 750] : [200, 4000], glide = Math.exp(lerp(Math.log(Math.max(lo, from[4] / 1.35)), Math.log(Math.min(hi, from[4] * 1.35)), r())), own = r() < .5, other2 = any(KEPT), tone = own ? from : other2;
+    return [0, reach, -curve, glide, ...tone.slice(5).map((v) => clamp(v + (r() * 2 - 1) * 8, 0, 100))].map((v, i) => place(D[i], v));
+  }
   const recipe = (h) => RECIPES[h.e + '-' + h.t + '-' + h.v] || RECIPES[h.e + '-' + h.t];
   const knobs = (h) => ENGINES[h.e].knobs;
   /** Where the seed and its mutations put the knobs, plus twelve hidden dice (x) the panel does not show. */
@@ -73,7 +97,7 @@ const PINCH = (() => {
   const withK = (h, k) => k ? { ...h, k, g: 3 } : { ...h, k };
   function natural(h) {
     const D = knobs(h), r = rng(h.s * 31 + h.e * 7 + h.t + 1);
-    const stab = h.e === 0, k = recipe(h).map((q, i) => { const d = D[stab && i === 3 ? 8 : i], u = r(); return q.pick ? place(d, q.pick[Math.floor(u * q.pick.length)]) : typeof q === 'number' ? place(d, q) : lerp(place(d, q[0]), place(d, q[1]), u); });
+    const stab = h.e === 0, k = h.e === 2 && h.v > 4 ? fromKept(h, D, r) : recipe(h).map((q, i) => { const d = D[stab && i === 3 ? 8 : i], u = r(); return q.pick ? place(d, q.pick[Math.floor(u * q.pick.length)]) : typeof q === 'number' ? place(d, q) : lerp(place(d, q[0]), place(d, q[1]), u); });
     const x = Array.from({ length: 12 }, r); if (stab) { k.push(k[3]); k[3] = place(D[3], spread(DETUNE[h.t](x))); }
     for (const [ms, ma] of h.m || []) {
       const q = rng(ms * 131 + 17);
